@@ -88,3 +88,41 @@ test('[AC-19] Event list returns only the session user registration state, inclu
   const restoredCookie = login.headers.get('set-cookie').split(';')[0];
   assert.equal((await listEvent(restoredCookie)).is_registered, true);
 });
+
+test('[AC-3] [AC-21] Authenticated event creation saves the session owner and appears in the public list', async () => {
+  const body = { title: 'Created through API', description: 'Test description', location: 'Lab 401', capacity: 25,
+    date: new Date(Date.now() + 7 * 86400000).toISOString(), organizer_id: 999999, userId: 999999 };
+  const before = db.prepare('SELECT count(*) AS n FROM events').get().n;
+  const anonymous = await post('/api/events', body, null, { 'x-user-id': '1', 'x-demo-email': 'student1@uni.bg' });
+  assert.equal(anonymous.status, 401);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
+  const account = await post('/auth/register', { email: 'create-api@example.com', password: 'password123' });
+  const user = (await account.json()).user;
+  const cookie = account.headers.get('set-cookie').split(';')[0];
+  const created = await post('/api/events', body, cookie);
+  assert.equal(created.status, 201);
+  const event = (await created.json()).event;
+  assert.equal(event.organizer_id, user.id);
+  assert.equal(event.registration_count, 0);
+  assert.equal(event.title, body.title);
+  assert.equal(event.date, body.date);
+  const list = await (await fetch(`${baseUrl}/api/events`)).json();
+  assert.equal(list.find(row => row.id === event.id).title, body.title);
+  const detail = await (await fetch(`${baseUrl}/api/events/${event.id}`)).json();
+  assert.equal(detail.organizer_id, user.id);
+  const register = await post(`/api/events/${event.id}/register`, {}, cookie);
+  assert.equal(register.status, 201);
+});
+
+test('[AC-20] Invalid HTTP creation inputs return readable JSON and never create rows', async () => {
+  const account = await post('/auth/register', { email: 'create-invalid@example.com', password: 'password123' });
+  const cookie = account.headers.get('set-cookie').split(';')[0];
+  const valid = { title: 'Validation Test', location: 'Campus', date: new Date(Date.now() + 86400000).toISOString(), capacity: 5 };
+  const before = db.prepare('SELECT count(*) AS n FROM events').get().n;
+  for (const body of [{}, { ...valid, capacity: 0 }, { ...valid, title: {} }, { ...valid, date: '2020-01-01T00:00:00Z' }]) {
+    const result = await post('/api/events', body, cookie);
+    assert.equal(result.status, 400);
+    assert.equal(typeof (await result.json()).error, 'string');
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
+});

@@ -1,5 +1,5 @@
 import express from 'express';
-import { registerUserForEvent, getEventsForUser, getEventById } from '../services/eventService.js';
+import { registerUserForEvent, getEventsForUser, getEventById, createEvent } from '../services/eventService.js';
 import { getRecommendations } from '../services/recommendation.js';
 
 const router = express.Router();
@@ -19,6 +19,16 @@ router.get('/events', (req, res) => {
     res.set('Cache-Control', 'private, no-store').json(events);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/events', authenticateUser, (req, res) => {
+  try {
+    const event = createEvent(req.user.id, req.body);
+    res.status(201).json({ event });
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not create event' : error.message });
   }
 });
 

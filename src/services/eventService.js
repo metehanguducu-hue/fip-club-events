@@ -1,5 +1,49 @@
 import { getDb } from '../db/db.js';
 import { getRegisteredEventIds } from '../db/registrationRepository.js';
+import { insertEvent } from '../db/eventRepository.js';
+import { findSafeUserById } from '../db/userRepository.js';
+
+function eventError(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
+function eventText(value, label, min, max) {
+  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max) {
+    throw eventError(`${label} must contain ${min}-${max} characters`);
+  }
+  return value.trim();
+}
+
+export function createEvent(userId, input, now = Date.now()) {
+  // Any signed-in user can organize the event they create; identity never comes
+  // from the request body. Check here as well so non-HTTP callers share the rule.
+  if (!Number.isSafeInteger(userId) || userId < 1 || !findSafeUserById(userId)) {
+    throw eventError('Sign in before creating an event', 401);
+  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw eventError('Event details are required');
+  }
+  const title = eventText(input.title, 'Title', 3, 120);
+  const description = input.description === undefined ? '' : eventText(input.description, 'Description', 0, 2000);
+  const location = eventText(input.location, 'Location', 1, 160);
+  if (!Number.isSafeInteger(input.capacity) || input.capacity < 1 || input.capacity > 100000) {
+    throw eventError('Capacity must be a whole number from 1 to 100000');
+  }
+  // Require an explicit timezone. The form converts local date/time to UTC.
+  if (typeof input.date !== 'string' || input.date.length > 35 ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(input.date)) {
+    throw eventError('Choose a valid date and time with a timezone');
+  }
+  const [year, month, day] = input.date.slice(0, 10).split('-').map(Number);
+  const [hours, minutes, seconds] = input.date.slice(11, 19).split(':').map(Number);
+  const timestamp = Date.parse(input.date);
+  if (hours > 23 || minutes > 59 || seconds > 59 || month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate() ||
+      !Number.isFinite(timestamp) || timestamp <= now) {
+    throw eventError('Event date and time must be valid and in the future');
+  }
+  const id = insertEvent(userId, { title, description, location, capacity: input.capacity, date: new Date(timestamp).toISOString() });
+  return getEventById(id);
+}
 
 export function getEventsForUser(userId = null) {
   const registeredIds = new Set(userId == null ? [] : getRegisteredEventIds(userId));

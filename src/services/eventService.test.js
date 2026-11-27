@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDb, runMigrations } from '../db/db.js';
-import { registerUserForEvent, getEventById, getEventsForUser } from './eventService.js';
+import { registerUserForEvent, getEventById, getEventsForUser, createEvent } from './eventService.js';
 
 test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   const testDbPath = './test_service_database.sqlite';
@@ -100,3 +100,63 @@ test('[AC-19] Registration flags are boolean, user-specific and do not change ev
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+function withCreationDb(run) {
+  const directory = fs.mkdtempSync(join(tmpdir(), 'club-event-create-'));
+  process.env.DB_PATH = join(directory, 'test.sqlite');
+  runMigrations();
+  const db = getDb();
+  try {
+    const userId = db.prepare('INSERT INTO users (email) VALUES (?)').run('create-service@example.com').lastInsertRowid;
+    return run(db, userId);
+  } finally {
+    db.close(); fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+const validEvent = () => ({ title: '  Coding Workshop  ', description: '  Learn together  ', date: '2030-12-10T10:30:00.000Z', location: ' Lab 301 ', capacity: 20 });
+const testNow = Date.parse('2029-01-01T00:00:00Z');
+
+test('[AC-3] Create an event, trim text, preserve timezone, and assign the actual organizer', () => withCreationDb((db, userId) => {
+  const result = createEvent(userId, { ...validEvent(), organizer_id: 999999 }, testNow);
+  assert.strictEqual(result.organizer_id, userId);
+  assert.strictEqual(result.title, 'Coding Workshop');
+  assert.strictEqual(result.description, 'Learn together');
+  assert.strictEqual(result.location, 'Lab 301');
+  assert.strictEqual(result.capacity, 20);
+  assert.strictEqual(result.registration_count, 0);
+  assert.strictEqual(result.date, '2030-12-10T10:30:00.000Z');
+  assert.ok(getEventsForUser(userId).some(event => event.id === result.id));
+  const other = createEvent(userId, { ...validEvent(), description: undefined, date: '2030-12-11T12:30:00+02:00' }, testNow);
+  assert.strictEqual(other.description, '');
+  assert.strictEqual(other.date, '2030-12-11T10:30:00.000Z');
+}));
+
+test('[AC-20] Invalid creation fields are rejected before inserting any event', () => withCreationDb((db, userId) => {
+  const patches = [
+    { title: '' }, { title: 'ab' }, { title: {} }, { title: 'x'.repeat(121) },
+    { description: null }, { description: [] }, { description: 'x'.repeat(2001) },
+    { location: '' }, { location: 12 }, { location: 'x'.repeat(161) },
+    { capacity: 0 }, { capacity: -1 }, { capacity: 1.5 }, { capacity: '3' }, { capacity: null }, { capacity: 100001 },
+    { date: null }, { date: {} }, { date: 'invalid' }, { date: '2030-01-01T10:00' },
+    { date: '2028-01-01T10:00:00Z' }, { date: '2029-01-01T00:00:00Z' },
+    { date: '2030-02-30T10:00:00Z' }, { date: '2030-13-01T10:00:00Z' },
+    { date: '2030-01-01T24:00:00Z' }, { date: '2030-01-01T10:61:00Z' }, { date: '2030-01-01T10:00:61Z' }
+  ];
+  const before = db.prepare('SELECT count(*) AS n FROM events').get().n;
+  for (const patch of patches) {
+    assert.throws(() => createEvent(userId, { ...validEvent(), ...patch }, testNow), error => error.status === 400, JSON.stringify(patch));
+  }
+  for (const body of [null, undefined, 'text', []]) {
+    assert.throws(() => createEvent(userId, body, testNow), error => error.status === 400);
+  }
+  assert.strictEqual(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
+}));
+
+test('[AC-3] [AC-21] Event creation rejects missing, invalid and unknown organizer identities', () => withCreationDb((db, userId) => {
+  const before = db.prepare('SELECT count(*) AS n FROM events').get().n;
+  for (const actor of [null, undefined, '1', 0, -1, 1.5, 999999]) {
+    assert.throws(() => createEvent(actor, validEvent(), testNow), error => error.status === 401);
+  }
+  assert.strictEqual(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
+}));

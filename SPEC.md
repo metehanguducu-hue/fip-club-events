@@ -23,6 +23,7 @@ Club events
 - When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to trending/upcoming events, and displays a friendly banner: "AI recommendations currently unavailable; showing popular events instead."
 
 ## Auth
+- Event creation: Any authenticated user may create an event and becomes its organizer. There is no separate global organizer role in this slice; edit/manage permissions will be scoped to the stored organizer ID.
 - Local: Email and password authentication with bcrypt (10 rounds). New passwords require at least 8 characters and at most 72 UTF-8 bytes. Input types and lengths are checked in the auth service.
 - Provider: Google OAuth (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`).
 - Linking: Only a verified Google email may select an existing account. Local and Google emails use the same trim/lowercase normalization; existing user IDs and password hashes are preserved. Re-registering an existing Google account cannot add a password. Ambiguous legacy email matches are rejected.
@@ -41,7 +42,7 @@ Club events
 - Screens:
   1. **Events Dashboard:** Browse, search, and filter upcoming club events.
   2. **Event Details & Registration Screen:** View full event description, location, organizer, capacity status, and register/cancel attendance.
-  3. **Organizer Management Console:** Create, update, and manage club events and view attendee lists.
+  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing, cancellation and attendee lists remain the next management slice.
   4. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
 
 ## Architecture
@@ -57,7 +58,7 @@ Club events
 ## Acceptance criteria
 - [AC-1] A student who registers for an event with available free places sees a success message and a new registration row appears in the database.
 - [AC-2] A student who attempts to register for an event with no free places sees "This event is full", and no new registration row appears in `registrations`.
-- [AC-3] A club organizer can create a new event with title, description, date, location, and maximum capacity, which immediately appears on the events list.
+- [AC-3] A signed-in user can organize a new event with title, description, future date/time, location and maximum capacity; it immediately appears on the events list. In this slice, the creator is the organizer of their event.
 - [AC-4] A student can sign up using email and password with secure password hashing.
 - [AC-5] A student can sign in using Google OAuth, and if an account with the same email already exists locally, the accounts are successfully linked.
 - [AC-6] An attendee can cancel their registration for an event up to 24 hours before the event start time, freeing up a spot in capacity.
@@ -77,12 +78,15 @@ Club events
 
 - [AC-19] Event cards show a disabled "Registered" button for the signed-in user's existing registrations, including full events and after reload/re-login. Other users' registration identities are never exposed.
 
+- [AC-20] Invalid event fields return HTTP 400 and no event is saved. Dates require an explicit timezone and must be in the future; capacity must be a positive integer.
+- [AC-21] Event creation requires an authenticated account. The session user becomes organizer, regardless of supplied organizer IDs. This check is also enforced in the service for non-HTTP callers.
+
 ## Traceability
 | Criterion | Test |
 | --- | --- |
 | AC-1 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-2 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
-| AC-3 |  |
+| AC-3 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser checks in `EVENT-CREATION-UPDATE.md` |
 | AC-4 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
 | AC-5 | `src/routes/auth.test.js` |
 | AC-6 |  |
@@ -99,6 +103,8 @@ Club events
 | AC-17 | `src/routes/events.test.js` |
 | AC-18 | Browser verification recorded in `AUTH-UPDATE.md` |
 | AC-19 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser verification in `REGISTRATION-UPDATE.md` |
+| AC-20 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-21 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 
 ## Spec vs result
 - Local authentication: implemented with input validation, bcrypt, shared Passport sessions and verified-email Google linking. SQL for user lookup/creation is in `src/db/userRepository.js`.

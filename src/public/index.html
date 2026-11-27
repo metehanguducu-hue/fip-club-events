@@ -21,7 +21,7 @@
     p { margin: 0 0 var(--space-3); }
     main { max-width: 1000px; margin: var(--space-5) auto; padding: 0 var(--space-3); }
     section { margin-bottom: var(--space-5); }
-    button, input { font: inherit; }
+    button, input, textarea { font: inherit; }
     button { min-height: 44px; padding: .625rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); cursor: pointer; }
     button:hover { background: #f1f5f9; }
     button.primary, .btn-register { background: var(--primary); color: white; border-color: var(--primary); }
@@ -34,7 +34,10 @@
     .auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     form { display: grid; gap: var(--space-3); }
     label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
-    input { width: 100%; min-height: 44px; padding: .625rem; border: 1px solid #64748b; border-radius: 6px; background: white; color: var(--text); }
+    input, textarea { min-width: 0; width: 100%; min-height: 44px; padding: .625rem; border: 1px solid #64748b; border-radius: 6px; background: white; color: var(--text); }
+    textarea { resize: vertical; min-height: 100px; }
+    summary { cursor: pointer; font-size: var(--text-xl); font-weight: 600; min-height: 44px; }
+    #createEventForm { margin-top: var(--space-3); max-width: 650px; }
     .muted, .event-meta { color: var(--text-muted); font-size: var(--text-sm); }
     .switch { margin-top: var(--space-3); }
     .notification, .form-message { padding: var(--space-3); border-radius: 6px; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
@@ -50,7 +53,7 @@
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=registration1" type="module"></script>
+  <script src="/app.js?v=create1" type="module"></script>
 </head>
 <body>
   <header>
@@ -94,6 +97,35 @@
         </div>
       </div>
     </section>
+    <details id="createEventPanel" class="panel" hidden>
+      <summary>Create an event</summary>
+      <p class="muted">You will be listed as the organizer. Dates and times are entered in your local timezone.</p>
+      <div id="createEventMessage" class="form-message" role="alert" aria-atomic="true"></div>
+      <form id="createEventForm">
+        <div>
+          <label for="eventTitle">Event title</label>
+          <input id="eventTitle" name="title" minlength="3" maxlength="120" required>
+        </div>
+        <div>
+          <label for="eventDescription">Description (optional)</label>
+          <textarea id="eventDescription" name="description" maxlength="2000" rows="3"></textarea>
+        </div>
+        <div>
+          <label for="eventDate">Date and time</label>
+          <input id="eventDate" name="date" type="datetime-local" aria-describedby="eventDateHelp" required>
+          <p id="eventDateHelp" class="muted">Choose a future date and time in your local timezone.</p>
+        </div>
+        <div>
+          <label for="eventLocation">Location</label>
+          <input id="eventLocation" name="location" maxlength="160" required>
+        </div>
+        <div>
+          <label for="eventCapacity">Maximum attendees</label>
+          <input id="eventCapacity" name="capacity" type="number" min="1" max="100000" step="1" required>
+        </div>
+        <button id="createEventSubmit" class="primary" type="submit">Create event</button>
+      </form>
+    </details>
     <section aria-labelledby="eventsTitle">
       <h2 id="eventsTitle">Campus Events</h2>
       <div id="eventsContainer" class="events-grid" aria-busy="true">Loading events...</div>

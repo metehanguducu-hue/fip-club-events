@@ -26,6 +26,12 @@ function renderAuth(user) {
   byId('showLoginBtn').hidden = Boolean(user);
   logoutBtn.hidden = !user;
   authPanel.hidden = Boolean(user);
+  byId('createEventPanel').hidden = !user;
+  if (!user) {
+    byId('createEventPanel').open = false;
+    byId('createEventForm').reset();
+    byId('createEventMessage').textContent = '';
+  }
 }
 
 async function checkAuth() {
@@ -112,6 +118,55 @@ logoutBtn.addEventListener('click', async () => {
   finally { logoutBtn.disabled = false; logoutBtn.textContent = 'Sign out'; }
 });
 
+byId('createEventForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = byId('createEventForm');
+  const message = byId('createEventMessage');
+  const button = byId('createEventSubmit');
+  message.className = 'form-message error';
+  message.textContent = '';
+  const date = new Date(byId('eventDate').value);
+  if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
+    message.textContent = 'Choose a valid future date and time.';
+    byId('eventDate').focus();
+    return;
+  }
+  const payload = {
+    title: byId('eventTitle').value.trim(),
+    description: byId('eventDescription').value.trim(),
+    date: date.toISOString(),
+    location: byId('eventLocation').value.trim(),
+    capacity: Number(byId('eventCapacity').value)
+  };
+  const controls = [...form.elements];
+  controls.forEach(control => { control.disabled = true; });
+  form.setAttribute('aria-busy', 'true');
+  button.textContent = 'Creating event...';
+  try {
+    const data = await request('/api/events', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    form.reset();
+    message.className = 'form-message success';
+    message.textContent = 'Event created. It is now visible in Campus Events.';
+    showMessage(`Created event: ${data.event.title}`);
+    await loadEvents();
+  } catch (error) { message.textContent = error.message; }
+  finally {
+    controls.forEach(control => { control.disabled = false; });
+    form.setAttribute('aria-busy', 'false');
+    button.textContent = 'Create event';
+    byId('eventTitle').focus();
+  }
+});
+
+function formatEventDate(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    : value;
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
@@ -129,8 +184,8 @@ async function loadEvents() {
       const buttonText = registered ? 'Registered' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
       return `<article class="event-card"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
-        <div class="event-meta"><div>${escapeHtml(event.date)}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
-        <p class="event-desc">${escapeHtml(event.description || '')}</p></div><div>
+        <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
+        <p class="event-desc">${escapeHtml(event.description || '')}</p>${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
         <span class="capacity-badge ${full ? 'full' : ''}">Registrations: ${Number(event.registration_count)} / ${Number(event.capacity)} ${full ? '(FULL)' : ''}</span><br>
         <button class="btn-register" data-event-id="${Number(event.id)}" ${registered || full ? 'disabled' : ''}>${buttonText}</button>
         </div></article>`;
