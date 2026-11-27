@@ -23,9 +23,11 @@ Club events
 - When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to trending/upcoming events, and displays a friendly banner: "AI recommendations currently unavailable; showing popular events instead."
 
 ## Auth
-- Local: Email and password authentication with secure password hashing (bcrypt).
+- Local: Email and password authentication with bcrypt (10 rounds). New passwords require at least 8 characters and at most 72 UTF-8 bytes. Input types and lengths are checked in the auth service.
 - Provider: Google OAuth (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`).
-- Linking: When a user signs in via Google OAuth, the system checks if an account with the same email already exists. If so, the Google identity is linked to the existing user account seamlessly.
+- Linking: Only a verified Google email may select an existing account. Local and Google emails use the same trim/lowercase normalization; existing user IDs and password hashes are preserved. Re-registering an existing Google account cannot add a password. Ambiguous legacy email matches are rejected.
+- Session: Both methods use the same Passport session. Passport 0.7 regenerates the session during login; logout invalidates it. Client-supplied demo email/ID headers are not credentials.
+- Current scope: Valid email syntax is checked. A university-domain allowlist has not been configured yet; the university-email constraint remains a project follow-up.
 
 ## MCP tools
 | Tool | What it does | Who may call it |
@@ -61,23 +63,48 @@ Club events
 - [AC-6] An attendee can cancel their registration for an event up to 24 hours before the event start time, freeing up a spot in capacity.
 - [AC-7] The AI event recommendation feature accepts student attendance history and interests, and outputs personalized event recommendations.
 - [AC-8] When the AI model provider is slow (>3s), rate-limited, or down, the system catches the error, falls back to top upcoming events, and displays a non-blocking UI notification.
+- [AC-10] Local login with valid email and password succeeds and establishes a session.
+- [AC-11] Local login with invalid email or password fails with 401 Unauthorized.
+- [AC-12] Registration normalization ensures email addresses are stored in lowercase.
+- [AC-13] Registration fails if the email already exists, preventing duplicate accounts.
+- [AC-14] Logout terminates the session and returns success.
+- [AC-15] Malformed or non-text credentials and invalid registration names/password lengths return HTTP 400 with a readable JSON error.
+- [AC-16] Only verified Google emails can select/link existing accounts; re-registration cannot add a password to a Google-only account.
+- [AC-17] Event registration requires a real authenticated session. Demo email/ID headers and body fields cannot impersonate a user.
+- [AC-18] Email registration, login and logout forms support labels, keyboard focus, loading/error/success states, and fit at 380, 768 and 1280 pixels.
 
 ### Slice 1: sign-in and events dashboard
+
+- [AC-19] Event cards show a disabled "Registered" button for the signed-in user's existing registrations, including full events and after reload/re-login. Other users' registration identities are never exposed.
 
 ## Traceability
 | Criterion | Test |
 | --- | --- |
-| AC-1 |  |
-| AC-2 |  |
+| AC-1 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-2 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-3 |  |
-| AC-4 |  |
-| AC-5 |  |
+| AC-4 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-5 | `src/routes/auth.test.js` |
 | AC-6 |  |
 | AC-7 |  |
 | AC-8 |  |
+| AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-10 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-11 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-12 | `src/services/authService.test.js` |
+| AC-13 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-14 | `src/routes/auth.test.js` |
+| AC-15 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-16 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
+| AC-17 | `src/routes/events.test.js` |
+| AC-18 | Browser verification recorded in `AUTH-UPDATE.md` |
+| AC-19 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser verification in `REGISTRATION-UPDATE.md` |
 
 ## Spec vs result
-- (Will be updated after implementation slice delivery in Exercise 3.)
+- Local authentication: implemented with input validation, bcrypt, shared Passport sessions and verified-email Google linking. SQL for user lookup/creation is in `src/db/userRepository.js`.
+- The event HTTP registration tests now use real login cookies instead of demo user identities.
+- Local forms and loading/error/success states are implemented. See `AUTH-UPDATE.md` for actual verification and remaining project work.
+- Coverage has not been certified by this auth update; the existing thresholds and unrelated AI/MCP work are unchanged.
 
 ### Slice 3: Event registration with capacity control
 

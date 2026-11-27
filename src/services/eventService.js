@@ -1,4 +1,13 @@
 import { getDb } from '../db/db.js';
+import { getRegisteredEventIds } from '../db/registrationRepository.js';
+
+export function getEventsForUser(userId = null) {
+  const registeredIds = new Set(userId == null ? [] : getRegisteredEventIds(userId));
+  return getEvents().map((event) => ({
+    ...event,
+    is_registered: registeredIds.has(event.id)
+  }));
+}
 
 export function getEvents() {
   const db = getDb();

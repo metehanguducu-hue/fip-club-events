@@ -6,403 +6,104 @@
   <title>Club Events - Dashboard</title>
   <style>
     :root {
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --success: #16a34a;
-      --danger: #991b1b;
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --text: #1e293b;
-      --text-muted: #64748b;
-      --border: #e2e8f0;
-
-/* Spacing scale */
-      --space-1: 0.25rem;
-      --space-2: 0.5rem;
-      --space-3: 1rem;
-      --space-4: 1.5rem;
-      --space-5: 2rem;
-
-/* Typography scale */
-      --text-sm: 0.875rem;
-      --text-base: 1rem;
-      --text-lg: 1.125rem;
-      --text-xl: 1.25rem;
-      --text-2xl: 1.5rem;
-
+      --primary: #2563eb; --primary-hover: #1d4ed8; --success: #166534;
+      --danger: #991b1b; --bg: #f8fafc; --card-bg: #fff; --text: #1e293b;
+      --text-muted: #475569; --border: #cbd5e1;
+      --space-1: .25rem; --space-2: .5rem; --space-3: 1rem; --space-4: 1.5rem; --space-5: 2rem;
+      --text-sm: .875rem; --text-base: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem;
     }
-
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 0;
-      line-height: 1.5;
-    }
-    header {
-      background-color: var(--card-bg);
-      border-bottom: 1px solid var(--border);
-      padding: var(--space-3) var(--space-5);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    }
-    header h1 {
-      margin: 0;
-      font-size: var(--text-2xl);
-      color: var(--primary);
-    }
-    .auth-banner {
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      padding: 0.5rem 1rem;
-      border-radius: 6px;
-      font-size: 0.875rem;
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-    .auth-banner select {
-      padding: 0.25rem 0.5rem;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-      background: white;
-      .auth-banner button,
-.auth-banner select {
-    min-height: 44px;
-    min-width: 44px;
-}
-    }
-    main {
-      max-width: 1000px;
-      margin: 2rem auto;
-      padding: 0 var(--space-3);
-    }
-    .notification {
-      padding: 1rem;
-      border-radius: 6px;
-      margin-bottom: 1.5rem;
-      display: none;
-      font-weight: 500;
-    }
-    .notification.success {
-      background-color: #dcfce7;
-      color: #166534;
-      border: 1px solid #bbf7d0;
-      display: block;
-    }
-    .notification.error {
-      background-color: #fee2e2;
-      color: #991b1b;
-      border: 1px solid #fecaca;
-      display: block;
-    }
-    h2 {
-      margin-top: 0;
-      font-size: var(--text-xl);
-      border-bottom: 2px solid var(--border);
-      padding-bottom: 0.5rem;
-    }
-    .events-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 1.5rem;
-    }
-      .event-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: var(--space-4);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .event-title {
-      font-size: var(--text-lg);
-      font-weight: 600;
-      margin: 0 0 0.5rem 0;
-    }
-    .event-meta {
-      font-size: 0.875rem;
-      color: var(--text-muted);
-      margin-bottom: 1rem;
-    }
-    .event-meta div {
-      margin-bottom: 0.25rem;
-    }
-    .event-desc {
-      font-size: 0.95rem;
-      margin-bottom: 1.5rem;
-    }
-    .capacity-badge {
-      display: inline-block;
-      padding: 0.25rem 0.5rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: #f1f5f9;
-      color: var(--text);
-      margin-bottom: 1rem;
-    }
-    .capacity-badge.full {
-      background: #fee2e2;
-      color: var(--danger);
-    }
-    button.btn-register {
-      background-color: var(--primary);
-      color: white;
-      border: none;
-      padding: 0.625rem 1rem;
-      border-radius: 6px;
-      min-height: 44px;
-      min-width: 44px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-    button.btn-register:hover {
-      background-color: var(--primary-hover);
-    }
-    button.btn-register:disabled {
-    background-color: #cbd5e1;
-    color: #1e293b;
-    cursor: not-allowed;
-}
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: var(--card-bg); border-bottom: 1px solid var(--border); padding: var(--space-3) var(--space-5); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+    h1 { margin: 0; font-size: var(--text-2xl); color: var(--primary); }
+    h2 { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+    p { margin: 0 0 var(--space-3); }
+    main { max-width: 1000px; margin: var(--space-5) auto; padding: 0 var(--space-3); }
+    section { margin-bottom: var(--space-5); }
+    button, input { font: inherit; }
+    button { min-height: 44px; padding: .625rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); cursor: pointer; }
+    button:hover { background: #f1f5f9; }
+    button.primary, .btn-register { background: var(--primary); color: white; border-color: var(--primary); }
+    button.primary:hover, .btn-register:hover { background: var(--primary-hover); }
+    button:disabled { background: #e2e8f0; border-color: var(--border); color: var(--text-muted); cursor: not-allowed; }
+    :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .auth-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    #authStatus { overflow-wrap: anywhere; }
+    .panel, .event-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-4); }
+    .auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+    form { display: grid; gap: var(--space-3); }
+    label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
+    input { width: 100%; min-height: 44px; padding: .625rem; border: 1px solid #64748b; border-radius: 6px; background: white; color: var(--text); }
+    .muted, .event-meta { color: var(--text-muted); font-size: var(--text-sm); }
+    .switch { margin-top: var(--space-3); }
+    .notification, .form-message { padding: var(--space-3); border-radius: 6px; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+    .notification:empty, .form-message:empty { display: none; }
+    .success { background: #dcfce7; color: var(--success); }
+    .error { background: #fee2e2; color: var(--danger); }
+    .events-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); }
+    .event-card { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; overflow-wrap: anywhere; }
+    .event-title { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
+    .event-meta, .event-desc { margin-bottom: var(--space-3); }
+    .capacity-badge { display: inline-block; border-radius: 20px; padding: .25rem .5rem; background: #f1f5f9; font-size: var(--text-sm); margin-bottom: var(--space-3); }
+    .capacity-badge.full { background: #fee2e2; color: var(--danger); }
+    #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
+    @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
+  <script src="/app.js?v=registration1" type="module"></script>
 </head>
 <body>
   <header>
-    <h1>📅 Club Events</h1>
-
-<div class="auth-banner">
-  <span id="authStatus">Not signed in</span>
-  <button id="googleLoginBtn" type="button">
-    Sign in with Google
-  </button>
-  <button id="logoutBtn" type="button" hidden>
-    Sign out
-  </button>
-</div>
-  </header>
-
-  <main>
-    <div id="notification" class="notification"></div>
-
-    <h2>Upcoming Campus Events</h2>
-    <div id="eventsContainer" class="events-grid">
-      Loading events...
+    <h1>Club Events</h1>
+    <div class="auth-banner">
+      <span id="authStatus" role="status">Checking sign-in...</span>
+      <button id="showLoginBtn" type="button">Sign in</button>
+      <button id="logoutBtn" type="button" hidden>Sign out</button>
     </div>
-
-<section aria-labelledby="recommendationsTitle">
-  <h2 id="recommendationsTitle">AI Event Recommendations</h2>
-  <p>Personalized suggestions powered by Gemini AI.</p>
-
-  <button id="recommendBtn" type="button">
-    Get AI Recommendations
-  </button>
-
-  <div id="recommendationsResult" role="status" aria-live="polite">
-    Click the button to get suggestions.
-  </div>
-</section>
-
-  </main>
-
-  <script>
-
-const recommendBtn = document.getElementById('recommendBtn');
-const recommendationsResult = document.getElementById('recommendationsResult');
-
-recommendBtn.addEventListener('click', async () => {
-  recommendBtn.disabled = true;
-  recommendationsResult.textContent = 'AI is thinking...';
-
-  try {
-    const response = await fetch('/api/recommendations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userContext: { interests: ['Web Development', 'AI'] }
-      })
-    });
-
-    if (!response.ok) throw new Error('Request failed');
-
-    const data = await response.json();
-
-    if (data.fallback) {
-      recommendationsResult.textContent =
-        'AI is unavailable. Showing fallback event suggestions.';
-    } else {
-      recommendationsResult.textContent = 'AI suggestions (not verified facts):';
-    }
-
-   const details = document.createElement('div');
-
-details.style.whiteSpace = 'pre-wrap';
-details.style.overflowWrap = 'anywhere';
-details.style.wordBreak = 'break-word';
-details.style.maxWidth = '100%';
-details.style.lineHeight = '1.7';
-details.style.marginTop = '16px';
-
-const rawText = data.raw ||
-  JSON.stringify(data.recommendations, null, 2);
-
-details.textContent = rawText
-  .replace(/^#{1,6}\s+/gm, '')
-  .replace(/\*\*(.*?)\*\*/g, '$1');
-
-recommendationsResult.appendChild(details);
-
-  } catch (error) {
-    recommendationsResult.textContent =
-      'Could not load AI recommendations. Please try again.';
-  } finally {
-    recommendBtn.disabled = false;
-  }
-});
-
-    const notificationEl = document.getElementById('notification');
-    const eventsContainer = document.getElementById('eventsContainer');
-    const authStatus = document.getElementById('authStatus');
-    const googleLoginBtn = document.getElementById('googleLoginBtn');
-googleLoginBtn.addEventListener('click', () => {
-  window.location.href = '/auth/google';
-});
-
-    const logoutBtn = document.getElementById('logoutBtn');
-
-logoutBtn.addEventListener('click', async () => {
-  try {
-    const response = await fetch('/auth/logout', {
-      method: 'POST',
-      credentials: 'same-origin'
-    });
-
-    if (!response.ok) {
-      throw new Error('Logout failed');
-    }
-
-    await checkAuth();
-    await loadEvents();
-  } catch (error) {
-    console.error('Logout failed:', error);
-    alert('Could not sign out. Please try again.');
-  }
-});
-
-async function checkAuth() {
-  try {
-    const response = await fetch('/auth/me');
-    if (!response.ok) throw new Error('Auth check failed');
-
-    const data = await response.json();
-
-    if (data.user) {
-      authStatus.textContent = `Signed in as ${data.user.name}`;
-      googleLoginBtn.hidden = true;
-      logoutBtn.hidden = false;
-    } else {
-      authStatus.textContent = 'Not signed in';
-      googleLoginBtn.hidden = false;
-      logoutBtn.hidden = true;
-    }
-  } catch (error) {
-    console.error('Authentication check failed:', error);
-  }
-}
-
-checkAuth();
-
-    function showMessage(text, isError = false) {
-      notificationEl.textContent = text;
-      notificationEl.className = 'notification ' + (isError ? 'error' : 'success');
-      setTimeout(() => {
-        notificationEl.className = 'notification';
-      }, 5000);
-    }
-
-    async function loadEvents() {
-      try {
-        eventsContainer.innerHTML = '<p>Loading events...</p>';
-
-        const res = await fetch('/api/events');
-        const events = await res.json();
-
-        if (!events.length) {
-          eventsContainer.innerHTML = '<p>No upcoming events found.</p>';
-          return;
-        }
-
-        eventsContainer.innerHTML = events.map(event => {
-          const isFull = event.registration_count >= event.capacity;
-          return `
-            <div class="event-card">
-              <div>
-                <h3 class="event-title">${escapeHtml(event.title)}</h3>
-                <div class="event-meta">
-                  <div>📅 ${escapeHtml(event.date)}</div>
-                  <div>📍 ${escapeHtml(event.location || 'Campus')}</div>
-                </div>
-                <div class="event-desc">${escapeHtml(event.description || '')}</div>
-              </div>
-              <div>
-                <span class="capacity-badge ${isFull ? 'full' : ''}">
-                  Registrations: ${event.registration_count} / ${event.capacity} ${isFull ? '(FULL)' : ''}
-                </span>
-                <button class="btn-register" onclick="registerForEvent(${event.id})" ${isFull ? 'disabled' : ''}>
-                  ${isFull ? 'Event Full' : 'Register'}
-                </button>
-              </div>
+  </header>
+  <main>
+    <div id="notification" class="notification" role="status" aria-live="polite" aria-atomic="true"></div>
+    <section id="authPanel" class="panel" aria-labelledby="authTitle">
+      <div class="auth-layout">
+        <div>
+          <h2 id="authTitle">Sign in to Club Events</h2>
+          <p class="muted">Sign in to register for campus events.</p>
+          <div id="authMessage" class="form-message" role="alert" aria-atomic="true"></div>
+          <form id="authForm">
+            <div id="nameField" hidden>
+              <label for="name">Name (optional)</label>
+              <input id="name" name="name" autocomplete="name" maxlength="100" disabled>
             </div>
-          `;
-        }).join('');
-      } catch (err) {
-        eventsContainer.innerHTML = '<p style="color: var(--danger);">Failed to load events.</p>';
-      }
-    }
-
-    async function registerForEvent(eventId) {
-      const demoEmail = 'student4@uni.bg';
-      try {
-        const res = await fetch(`/api/events/${eventId}/register`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-demo-email': demoEmail
-          },
-          body: JSON.stringify({ demoEmail })
-        });
-
-        const data = await res.json();
-
-        if (res.ok && data.success) {
-          showMessage(`Successfully registered for the event! (${demoEmail})`, false);
-          loadEvents();
-        } else {
-          // Handles AC-2 ("This event is full") and AC-9 ("Already registered for this event")
-          showMessage(data.error || 'Failed to register', true);
-          loadEvents();
-        }
-      } catch (err) {
-        showMessage('Network error during registration', true);
-      }
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // Initial load
-    loadEvents();
-  </script>
+            <div>
+              <label for="email">Email address</label>
+              <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            </div>
+            <div>
+              <label for="password">Password</label>
+              <input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="passwordHelp" required>
+              <p id="passwordHelp" class="muted">Enter your account password.</p>
+            </div>
+            <button id="authSubmit" class="primary" type="submit">Sign in</button>
+          </form>
+          <button id="toggleAuthBtn" class="switch" type="button">New here? Create an account</button>
+        </div>
+        <div>
+          <h2>Continue with Google</h2>
+          <p class="muted">You can also use your Google account to sign in.</p>
+          <button id="googleLoginBtn" type="button">Sign in with Google</button>
+        </div>
+      </div>
+    </section>
+    <section aria-labelledby="eventsTitle">
+      <h2 id="eventsTitle">Campus Events</h2>
+      <div id="eventsContainer" class="events-grid" aria-busy="true">Loading events...</div>
+    </section>
+    <section class="panel" aria-labelledby="recommendationsTitle">
+      <h2 id="recommendationsTitle">AI Event Recommendations</h2>
+      <p>Personalized suggestions powered by Gemini AI.</p>
+      <button id="recommendBtn" type="button">Get AI Recommendations</button>
+      <div id="recommendationsResult" role="status" aria-live="polite">Click the button to get suggestions.</div>
+    </section>
+  </main>
 </body>
 </html>

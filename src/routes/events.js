@@ -1,52 +1,22 @@
 import express from 'express';
-import { registerUserForEvent, getEvents, getEventById } from '../services/eventService.js';
-import { getDb } from '../db/db.js';
+import { registerUserForEvent, getEventsForUser, getEventById } from '../services/eventService.js';
 import { getRecommendations } from '../services/recommendation.js';
 
 const router = express.Router();
 
-/**
- * AUTHENTICATION LIMITATION NOTICE:
- * For Exercise 3 (Slice 3), event registration is demonstrated via pre-seeded development student accounts
- * (e.g. student1@uni.bg, student2@uni.bg) rather than a full production login system.
- * In a future project slice, this will be replaced by proper authenticated sessions / JWT tokens (req.user).
- */
-function authenticateDemoUser(req, res, next) {
-  const env = process.env.NODE_ENV || 'development';
-  if (env === 'production') {
-    return res.status(401).json({ error: 'Unauthorized: Authentication required' });
+// Client-supplied demo emails and IDs are never authentication credentials.
+function authenticateUser(req, res, next) {
+  if (!req.isAuthenticated() || !req.user) {
+    return res.status(401).json({ error: 'Unauthorized: Please sign in' });
   }
-
-  const demoEmail = req.body?.demoEmail || req.headers['x-demo-email'];
-  const headerUserId = req.headers['x-user-id'] || req.body?.userId;
-
-  let userId = null;
-  const db = getDb();
-
-  if (demoEmail) {
-    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(demoEmail);
-    if (user) {
-      userId = user.id;
-    }
-  } else if (headerUserId) {
-    const user = db.prepare('SELECT id FROM users WHERE id = ?').get(headerUserId);
-    if (user) {
-      userId = user.id;
-    }
-  }
-
-  if (!userId) {
-    return res.status(401).json({ error: 'Unauthorized: Please select a valid demo student account (e.g. student1@uni.bg)' });
-  }
-
-  req.userId = Number(userId);
   next();
 }
 
 router.get('/events', (req, res) => {
   try {
-    const events = getEvents();
-    res.json(events);
+    const events = getEventsForUser(req.user?.id);
+    // The response includes the current user's registration state.
+    res.set('Cache-Control', 'private, no-store').json(events);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -64,10 +34,10 @@ router.get('/events/:id', (req, res) => {
   }
 });
 
-router.post('/events/:id/register', authenticateDemoUser, (req, res) => {
+router.post('/events/:id/register', authenticateUser, (req, res) => {
   try {
     const eventId = Number(req.params.id);
-    const userId = req.userId;
+    const userId = req.user.id;
 
     const result = registerUserForEvent(userId, eventId);
     res.status(201).json({ success: true, message: 'Successfully registered', ...result });

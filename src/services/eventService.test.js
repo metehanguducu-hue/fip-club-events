@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getDb, runMigrations } from '../db/db.js';
-import { registerUserForEvent, getEventById } from './eventService.js';
+import { registerUserForEvent, getEventById, getEventsForUser } from './eventService.js';
 
 test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   const testDbPath = './test_service_database.sqlite';
@@ -72,4 +74,29 @@ test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   // Cleanup
   db.close();
   if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
+});
+
+
+test('[AC-19] Registration flags are boolean, user-specific and do not change event counts', () => {
+  const directory = fs.mkdtempSync(join(tmpdir(), 'club-event-status-'));
+  process.env.DB_PATH = join(directory, 'test.sqlite');
+  runMigrations();
+  const db = getDb();
+  try {
+    const user = db.prepare('INSERT INTO users (email) VALUES (?)').run('status-service@example.com').lastInsertRowid;
+    const eventId = db.prepare('INSERT INTO events (title, date, capacity) VALUES (?, ?, ?)')
+      .run('Status Service', '2027-01-03', 2).lastInsertRowid;
+    registerUserForEvent(user, eventId);
+    const owned = getEventsForUser(user);
+    assert.strictEqual(owned.find(event => event.id === eventId).is_registered, true);
+    assert.strictEqual(owned.find(event => event.id === eventId).registration_count, 1);
+    assert.strictEqual(owned.filter(event => event.is_registered).length, 1);
+    for (const list of [getEventsForUser(), getEventsForUser(null), getEventsForUser(999999)]) {
+      assert.ok(list.every(event => event.is_registered === false));
+      assert.strictEqual(list.find(event => event.id === eventId).registration_count, 1);
+    }
+  } finally {
+    db.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
