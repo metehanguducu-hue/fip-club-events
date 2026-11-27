@@ -23,37 +23,24 @@ export function getDb() {
 export function runMigrations() {
   const db = getDb();
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT UNIQUE NOT NULL,
-      password_hash TEXT,
-      name TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      description TEXT,
-      date TEXT NOT NULL,
-      location TEXT,
-      capacity INTEGER NOT NULL,
-      organizer_id INTEGER,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (organizer_id) REFERENCES users(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS registrations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      event_id INTEGER NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id),
-      FOREIGN KEY (event_id) REFERENCES events(id),
-      UNIQUE(user_id, event_id)
-    );
-  `);
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version TEXT PRIMARY KEY,
+    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  const migrations = new URL('./migrations/', import.meta.url);
+  for (const version of fs.readdirSync(migrations).filter(name => /^\d+-.*\.sql$/.test(name)).sort()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!db.prepare('SELECT version FROM schema_migrations WHERE version = ?').get(version)) {
+        db.exec(fs.readFileSync(new URL(version, migrations), 'utf8'));
+        db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(version);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
 
   // Seed demo data ONLY in development or test environments (never in production), idempotently
   const env = process.env.NODE_ENV || 'development';

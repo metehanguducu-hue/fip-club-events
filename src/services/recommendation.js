@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 
  export async function getRecommendations(userContext, clientInstance = null, timeoutMs = 15000) {
   const apiKey = process.env.GEMINI_API_KEY;
-  const fallbackEvents = getEvents().slice(0, 3);
+  const fallbackEvents = getEvents().filter(event => !event.cancelled_at).slice(0, 3);
 
   if (!apiKey && !clientInstance) {
     console.warn('GEMINI_API_KEY not set; using fallback recommendations.');
@@ -24,7 +24,7 @@ import { GoogleGenAI } from '@google/genai';
     };
 
     const result = await Promise.race([callPromise(), timeoutPromise]);
-    const allEvents = getEvents();
+    const allEvents = getEvents().filter(event => !event.cancelled_at);
     return { recommendations: allEvents.slice(0, 2), fallback: false, raw: result?.text };
   } catch (err) {
     console.warn('AI recommendations error or timeout:', err.message);

@@ -7,6 +7,8 @@ const eventsContainer = byId('eventsContainer');
 const logoutBtn = byId('logoutBtn');
 let currentUser = null;
 let registering = false;
+let editingEventId = null;
+let loadedEvents = [];
 
 function showMessage(text, isError = false) {
   byId('notification').textContent = text;
@@ -29,7 +31,7 @@ function renderAuth(user) {
   byId('createEventPanel').hidden = !user;
   if (!user) {
     byId('createEventPanel').open = false;
-    byId('createEventForm').reset();
+    resetEventEditor();
     byId('createEventMessage').textContent = '';
   }
 }
@@ -118,6 +120,39 @@ logoutBtn.addEventListener('click', async () => {
   finally { logoutBtn.disabled = false; logoutBtn.textContent = 'Sign out'; }
 });
 
+function resetEventEditor() {
+  editingEventId = null;
+  byId('createEventForm').reset();
+  byId('eventFormHeading').textContent = 'Create an event';
+  byId('createEventSubmit').textContent = 'Create event';
+  byId('discardEventEdit').hidden = true;
+}
+
+byId('discardEventEdit').addEventListener('click', () => {
+  resetEventEditor();
+  byId('createEventMessage').textContent = '';
+  byId('eventTitle').focus();
+});
+
+function editEvent(eventId) {
+  const event = loadedEvents.find(item => item.id === eventId);
+  if (!event || event.cancelled_at || event.organizer_id !== currentUser?.id) return;
+  editingEventId = event.id;
+  byId('eventFormHeading').textContent = 'Edit event';
+  byId('createEventSubmit').textContent = 'Save changes';
+  byId('discardEventEdit').hidden = false;
+  byId('eventTitle').value = event.title;
+  byId('eventDescription').value = event.description || '';
+  byId('eventLocation').value = event.location || '';
+  byId('eventCapacity').value = event.capacity;
+  const date = new Date(event.date);
+  const pad = value => String(value).padStart(2, '0');
+  byId('eventDate').value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  byId('createEventMessage').textContent = '';
+  byId('createEventPanel').open = true;
+  byId('eventTitle').focus();
+}
+
 byId('createEventForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = byId('createEventForm');
@@ -138,24 +173,25 @@ byId('createEventForm').addEventListener('submit', async (event) => {
     location: byId('eventLocation').value.trim(),
     capacity: Number(byId('eventCapacity').value)
   };
+  const updateId = editingEventId;
   const controls = [...form.elements];
   controls.forEach(control => { control.disabled = true; });
   form.setAttribute('aria-busy', 'true');
-  button.textContent = 'Creating event...';
+  button.textContent = updateId ? 'Saving changes...' : 'Creating event...';
   try {
-    const data = await request('/api/events', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    const data = await request(updateId ? `/api/events/${updateId}` : '/api/events', {
+      method: updateId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
-    form.reset();
+    resetEventEditor();
     message.className = 'form-message success';
-    message.textContent = 'Event created. It is now visible in Campus Events.';
-    showMessage(`Created event: ${data.event.title}`);
+    message.textContent = updateId ? 'Event updated. Your changes are now visible.' : 'Event created. It is now visible in Campus Events.';
+    showMessage(`${updateId ? 'Updated' : 'Created'} event: ${data.event.title}`);
     await loadEvents();
   } catch (error) { message.textContent = error.message; }
   finally {
     controls.forEach(control => { control.disabled = false; });
     form.setAttribute('aria-busy', 'false');
-    button.textContent = 'Create event';
+    button.textContent = editingEventId ? 'Save changes' : 'Create event';
     byId('eventTitle').focus();
   }
 });
@@ -177,17 +213,31 @@ async function loadEvents() {
   try {
     const events = await request('/api/events');
     if (!Array.isArray(events)) throw new Error('Unexpected event list');
+    loadedEvents = events;
     if (!events.length) { eventsContainer.textContent = 'No events found.'; return; }
     eventsContainer.innerHTML = events.map((event) => {
       const full = event.registration_count >= event.capacity;
       const registered = event.is_registered === true;
-      const buttonText = registered ? 'Registered' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
+      const cancelled = Boolean(event.cancelled_at);
+      const canManage = currentUser && event.organizer_id === currentUser.id && !cancelled && new Date(event.date).getTime() > Date.now();
+      const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
       return `<article class="event-card"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
         <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
-        <p class="event-desc">${escapeHtml(event.description || '')}</p>${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
+        <p class="event-desc">${escapeHtml(event.description || '')}</p>${cancelled ? '<p class="error">Event cancelled. Registration is closed.</p>' : ''}${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
         <span class="capacity-badge ${full ? 'full' : ''}">Registrations: ${Number(event.registration_count)} / ${Number(event.capacity)} ${full ? '(FULL)' : ''}</span><br>
-        <button class="btn-register" data-event-id="${Number(event.id)}" ${registered || full ? 'disabled' : ''}>${buttonText}</button>
+        <button class="btn-register" data-event-id="${Number(event.id)}" ${cancelled || registered || full ? 'disabled' : ''}>${buttonText}</button>
+        ${canManage ? `<div class="manage-actions">
+          <button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>
+          <button type="button" class="danger" data-action="ask-cancel" data-event-id="${Number(event.id)}">Cancel event</button>
+        </div>
+        <div class="cancel-confirm" role="group" aria-label="Confirm event cancellation" hidden>
+          <p>Cancel this event? Existing registrations will be kept, and further registration will close.</p>
+          <div class="manage-actions">
+            <button type="button" class="danger" data-action="confirm-cancel" data-event-id="${Number(event.id)}">Confirm cancellation</button>
+            <button type="button" data-action="keep-event">Keep event</button>
+          </div>
+        </div>` : ''}
         </div></article>`;
     }).join('');
   } catch { eventsContainer.textContent = 'Could not load events. Refresh the page to try again.'; }
@@ -195,7 +245,34 @@ async function loadEvents() {
 }
 
 eventsContainer.addEventListener('click', async (event) => {
-  const button = event.target.closest('[data-event-id]');
+  const actionButton = event.target.closest('[data-action]');
+  if (actionButton && !actionButton.disabled) {
+    const card = actionButton.closest('.event-card');
+    const eventId = Number(actionButton.dataset.eventId);
+    const action = actionButton.dataset.action;
+    if (action === 'edit') editEvent(eventId);
+    if (action === 'ask-cancel') {
+      card.querySelector('.cancel-confirm').hidden = false;
+      card.querySelector('[data-action="keep-event"]').focus();
+    }
+    if (action === 'keep-event') {
+      card.querySelector('.cancel-confirm').hidden = true;
+      card.querySelector('[data-action="ask-cancel"]').focus();
+    }
+    if (action === 'confirm-cancel') {
+      const controls = [...card.querySelectorAll('button')];
+      controls.forEach(control => { control.disabled = true; });
+      actionButton.textContent = 'Cancelling...';
+      try {
+        await request(`/api/events/${eventId}/cancel`, { method: 'POST' });
+        if (editingEventId === eventId) resetEventEditor();
+        showMessage('Event cancelled. Existing registrations have been kept.');
+      } catch (error) { showMessage(error.message, true); }
+      finally { await loadEvents(); }
+    }
+    return;
+  }
+  const button = event.target.closest('.btn-register[data-event-id]');
   if (!button || button.disabled) return;
   if (!currentUser) {
     authPanel.hidden = false;

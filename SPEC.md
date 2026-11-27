@@ -23,7 +23,7 @@ Club events
 - When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to trending/upcoming events, and displays a friendly banner: "AI recommendations currently unavailable; showing popular events instead."
 
 ## Auth
-- Event creation: Any authenticated user may create an event and becomes its organizer. There is no separate global organizer role in this slice; edit/manage permissions will be scoped to the stored organizer ID.
+- Event creation: Any authenticated user may create an event and becomes its organizer. There is no separate global organizer role in this slice; edit/cancel permissions are enforced in the service using the stored organizer ID.
 - Local: Email and password authentication with bcrypt (10 rounds). New passwords require at least 8 characters and at most 72 UTF-8 bytes. Input types and lengths are checked in the auth service.
 - Provider: Google OAuth (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`).
 - Linking: Only a verified Google email may select an existing account. Local and Google emails use the same trim/lowercase normalization; existing user IDs and password hashes are preserved. Re-registering an existing Google account cannot add a password. Ambiguous legacy email matches are rejected.
@@ -42,7 +42,7 @@ Club events
 - Screens:
   1. **Events Dashboard:** Browse, search, and filter upcoming club events.
   2. **Event Details & Registration Screen:** View full event description, location, organizer, capacity status, and register/cancel attendance.
-  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing, cancellation and attendee lists remain the next management slice.
+  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Attendee lists remain a subsequent slice.
   4. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
 
 ## Architecture
@@ -81,6 +81,12 @@ Club events
 - [AC-20] Invalid event fields return HTTP 400 and no event is saved. Dates require an explicit timezone and must be in the future; capacity must be a positive integer.
 - [AC-21] Event creation requires an authenticated account. The session user becomes organizer, regardless of supplied organizer IDs. This check is also enforced in the service for non-HTTP callers.
 
+- [AC-22] Only the organizer can update a future, active event; its ID, owner and existing registrations are preserved.
+- [AC-23] Another user's edit or cancel attempt returns 403. Anonymous callers return 401; ownership is also checked in services for non-HTTP callers.
+- [AC-24] An edit cannot reduce capacity below the existing registration count; invalid edits leave the stored event unchanged.
+- [AC-25] The organizer can cancel a future event after UI confirmation. Existing rows/registrations remain, new registration and editing close, and cancellation remains visible after reload. Repeating cancellation is idempotent.
+- [AC-26] Numbered migrations apply once and preserve existing users, password hashes, event IDs and registrations when upgrading the legacy schema.
+
 ## Traceability
 | Criterion | Test |
 | --- | --- |
@@ -105,6 +111,11 @@ Club events
 | AC-19 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser verification in `REGISTRATION-UPDATE.md` |
 | AC-20 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-21 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-22 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser checks in `EVENT-MANAGEMENT-UPDATE.md` |
+| AC-23 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-24 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+| AC-25 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser checks in `EVENT-MANAGEMENT-UPDATE.md` |
+| AC-26 | `src/db/db.test.js` |
 
 ## Spec vs result
 - Local authentication: implemented with input validation, bcrypt, shared Passport sessions and verified-email Google linking. SQL for user lookup/creation is in `src/db/userRepository.js`.

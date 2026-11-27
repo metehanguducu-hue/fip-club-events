@@ -1,6 +1,9 @@
 import { getDb, runMigrations } from './db.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Use a temporary test db
 const testDbPath = './test_database.sqlite';
@@ -44,3 +47,29 @@ db.close();
 if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
 
 console.log('Step 1 DB verification passed successfully!');
+
+
+test('[AC-26] Numbered migrations preserve legacy rows and run only once', () => {
+  const directory = fs.mkdtempSync(join(tmpdir(), 'club-migrate-'));
+  process.env.DB_PATH = join(directory, 'legacy.sqlite');
+  const legacy = getDb();
+  try {
+    // Simulate the deployed pre-migration-runner database using unchanged 001.
+    legacy.exec(fs.readFileSync(new URL('./migrations/001-initial-migration.sql', import.meta.url), 'utf8'));
+    legacy.prepare('INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)').run(50, 'legacy@uni.bg', 'preserved-hash', 'Legacy');
+    legacy.prepare('INSERT INTO events (id, title, date, capacity, organizer_id) VALUES (?, ?, ?, ?, ?)').run(75, 'Existing event', '2030-12-10T10:00:00Z', 20, 50);
+    legacy.prepare('INSERT INTO registrations (id, user_id, event_id) VALUES (?, ?, ?)').run(100, 50, 75);
+    runMigrations();
+    assert.strictEqual(legacy.prepare('SELECT password_hash FROM users WHERE id = 50').get().password_hash, 'preserved-hash');
+    assert.strictEqual(legacy.prepare('SELECT organizer_id, cancelled_at FROM events WHERE id = 75').get().organizer_id, 50);
+    assert.strictEqual(legacy.prepare('SELECT cancelled_at FROM events WHERE id = 75').get().cancelled_at, null);
+    assert.strictEqual(legacy.prepare('SELECT user_id FROM registrations WHERE id = 100').get().user_id, 50);
+    legacy.prepare('UPDATE events SET cancelled_at = ? WHERE id = 75').run('2029-01-01T00:00:00Z');
+    runMigrations();
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 2);
+    assert.strictEqual(legacy.prepare('SELECT cancelled_at FROM events WHERE id = 75').get().cancelled_at, '2029-01-01T00:00:00Z');
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = 75').get().n, 1);
+  } finally {
+    legacy.close(); fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

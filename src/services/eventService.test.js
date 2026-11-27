@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDb, runMigrations } from '../db/db.js';
-import { registerUserForEvent, getEventById, getEventsForUser, createEvent } from './eventService.js';
+import { registerUserForEvent, getEventById, getEventsForUser, createEvent, updateEvent, cancelEvent } from './eventService.js';
 
 test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   const testDbPath = './test_service_database.sqlite';
@@ -159,4 +159,71 @@ test('[AC-3] [AC-21] Event creation rejects missing, invalid and unknown organiz
     assert.throws(() => createEvent(actor, validEvent(), testNow), error => error.status === 401);
   }
   assert.strictEqual(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
+}));
+
+
+test('[AC-22] Owner updates fields while preserving event identity, ownership and registrations', () => withCreationDb((db, userId) => {
+  const event = createEvent(userId, validEvent(), testNow);
+  registerUserForEvent(userId, event.id);
+  const updated = updateEvent(userId, event.id, { title: 'Updated title', location: 'Lab 500', capacity: 30, organizer_id: 999999 }, testNow);
+  assert.strictEqual(updated.id, event.id);
+  assert.strictEqual(updated.organizer_id, userId);
+  assert.strictEqual(updated.registration_count, 1);
+  assert.strictEqual(updated.title, 'Updated title');
+  assert.strictEqual(updated.location, 'Lab 500');
+  assert.strictEqual(updated.capacity, 30);
+  assert.strictEqual(updated.date, event.date);
+  const timeChange = updateEvent(userId, event.id, { date: '2030-12-11T15:00:00+02:00', description: '' }, testNow);
+  assert.strictEqual(timeChange.date, '2030-12-11T13:00:00.000Z');
+  assert.strictEqual(timeChange.description, '');
+}));
+
+test('[AC-23] Service ownership checks reject another real user and invalid actors', () => withCreationDb((db, userId) => {
+  const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('other-organizer@example.com').lastInsertRowid;
+  const event = createEvent(userId, validEvent(), testNow);
+  assert.throws(() => updateEvent(other, event.id, { organizer_id: other, title: 'Stolen' }, testNow), error => error.status === 403);
+  assert.throws(() => cancelEvent(other, event.id, testNow), error => error.status === 403);
+  for (const actor of [null, 0, '1', 999999]) {
+    assert.throws(() => updateEvent(actor, event.id, { title: 'Changed' }, testNow), error => error.status === 401);
+    assert.throws(() => cancelEvent(actor, event.id, testNow), error => error.status === 401);
+  }
+  for (const id of [-1, 0, '1']) assert.throws(() => cancelEvent(userId, id, testNow), error => error.status === 400);
+  assert.throws(() => updateEvent(userId, 999999, { title: 'Missing' }, testNow), error => error.status === 404);
+  assert.throws(() => cancelEvent(userId, 999999, testNow), error => error.status === 404);
+  assert.strictEqual(getEventById(event.id).title, event.title);
+  assert.strictEqual(getEventById(event.id).cancelled_at, null);
+}));
+
+test('[AC-24] Capacity cannot drop below attendance and invalid edits do not change the row', () => withCreationDb((db, userId) => {
+  const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('capacity-other@example.com').lastInsertRowid;
+  const event = createEvent(userId, validEvent(), testNow);
+  registerUserForEvent(userId, event.id); registerUserForEvent(other, event.id);
+  assert.throws(() => updateEvent(userId, event.id, { capacity: 1 }, testNow), error => error.status === 409);
+  for (const input of [{}, null, [], 'bad', { organizer_id: other }, { capacity: 0 }, { title: '' }, { date: '2020-01-01T10:00:00Z' }]) {
+    assert.throws(() => updateEvent(userId, event.id, input, testNow), error => error.status === 400);
+  }
+  assert.strictEqual(getEventById(event.id).capacity, 20);
+  assert.strictEqual(updateEvent(userId, event.id, { capacity: 2 }, testNow).registration_count, 2);
+}));
+
+test('[AC-25] Cancellation preserves attendees, is idempotent and closes registration/editing', () => withCreationDb((db, userId) => {
+  const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('cancel-other@example.com').lastInsertRowid;
+  const event = createEvent(userId, validEvent(), testNow);
+  registerUserForEvent(userId, event.id);
+  const cancelled = cancelEvent(userId, event.id, testNow);
+  assert.strictEqual(cancelled.cancelled_at, new Date(testNow).toISOString());
+  assert.strictEqual(cancelled.registration_count, 1);
+  assert.strictEqual(getEventsForUser(userId).find(row => row.id === event.id).is_registered, true);
+  assert.strictEqual(cancelEvent(userId, event.id, testNow + 1000).cancelled_at, cancelled.cancelled_at);
+  assert.throws(() => registerUserForEvent(other, event.id), error => error.status === 409 && error.message === 'This event is cancelled');
+  assert.throws(() => updateEvent(userId, event.id, { title: 'Cannot change' }, testNow), error => error.status === 409);
+  assert.strictEqual(db.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = ?').get(event.id).n, 1);
+}));
+
+test('[AC-22] [AC-25] Started events cannot be edited or cancelled', () => withCreationDb((db, userId) => {
+  const event = createEvent(userId, validEvent(), testNow);
+  const later = Date.parse(event.date) + 1;
+  assert.throws(() => updateEvent(userId, event.id, { title: 'Too late' }, later), error => error.status === 409);
+  assert.throws(() => cancelEvent(userId, event.id, later), error => error.status === 409);
+  assert.strictEqual(getEventById(event.id).cancelled_at, null);
 }));

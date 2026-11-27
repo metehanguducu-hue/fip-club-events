@@ -126,3 +126,59 @@ test('[AC-20] Invalid HTTP creation inputs return readable JSON and never create
   }
   assert.equal(db.prepare('SELECT count(*) AS n FROM events').get().n, before);
 });
+
+async function patch(route, body, cookie) {
+  return fetch(`${baseUrl}${route}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+}
+
+test('[AC-22] [AC-23] [AC-24] API edit enforces ownership and capacity, preserving organizer identity', async () => {
+  const first = await post('/auth/register', { email: 'manage-owner@example.com', password: 'password123' });
+  const owner = (await first.json()).user;
+  const ownerCookie = first.headers.get('set-cookie').split(';')[0];
+  const second = await post('/auth/register', { email: 'manage-other@example.com', password: 'password123' });
+  const other = (await second.json()).user;
+  const otherCookie = second.headers.get('set-cookie').split(';')[0];
+  const creation = await post('/api/events', { title: 'Managed Event', description: '', date: new Date(Date.now() + 7 * 86400000).toISOString(), location: 'Lab', capacity: 10 }, ownerCookie);
+  const event = (await creation.json()).event;
+  const route = `/api/events/${event.id}`;
+  assert.equal((await patch(route, { title: 'Anonymous' })).status, 401);
+  assert.equal((await patch(route, { title: 'Other edit', organizer_id: other.id }, otherCookie)).status, 403);
+  assert.equal((await post(`${route}/cancel`, {}, otherCookie)).status, 403);
+  assert.equal((await post(`${route}/cancel`, {})).status, 401);
+  assert.equal((await post(`${route}/register`, {}, ownerCookie)).status, 201);
+  assert.equal((await post(`${route}/register`, {}, otherCookie)).status, 201);
+  assert.equal((await patch(route, { capacity: 1 }, ownerCookie)).status, 409);
+  assert.equal((await patch(route, { title: '' }, ownerCookie)).status, 400);
+  assert.equal((await patch('/api/events/99999999', { title: 'Missing' }, ownerCookie)).status, 404);
+  assert.equal((await patch('/api/events/not-an-id', { title: 'Bad ID' }, ownerCookie)).status, 400);
+  const result = await patch(route, { title: 'Edited Event', capacity: 2, organizer_id: other.id }, ownerCookie);
+  assert.equal(result.status, 200);
+  const updated = (await result.json()).event;
+  assert.equal(updated.title, 'Edited Event');
+  assert.equal(updated.organizer_id, owner.id);
+  assert.equal(updated.registration_count, 2);
+});
+
+test('[AC-25] API cancellation persists and closes registration without deleting existing attendance', async () => {
+  const login = await post('/auth/login', { email: 'manage-owner@example.com', password: 'password123' });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const event = db.prepare('SELECT id FROM events WHERE title = ?').get('Edited Event');
+  const route = `/api/events/${event.id}`;
+  const response = await post(`${route}/cancel`, {}, cookie);
+  assert.equal(response.status, 200);
+  const cancelled = (await response.json()).event;
+  assert.ok(cancelled.cancelled_at);
+  assert.equal(cancelled.registration_count, 2);
+  const repeated = await post(`${route}/cancel`, {}, cookie);
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).event.cancelled_at, cancelled.cancelled_at);
+  assert.equal((await patch(route, { title: 'Cannot edit' }, cookie)).status, 409);
+  assert.equal((await post(`${route}/register`, {}, cookie)).status, 409);
+  const list = await (await fetch(`${baseUrl}/api/events`)).json();
+  assert.ok(list.find(row => row.id === event.id).cancelled_at);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = ?').get(event.id).n, 2);
+  const recommendations = await post('/api/recommendations', {});
+  const data = await recommendations.json();
+  assert.equal(data.fallback, true);
+  assert.ok(data.recommendations.every(row => !row.cancelled_at));
+});

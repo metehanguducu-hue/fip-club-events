@@ -1,6 +1,5 @@
-import { getDb } from '../db/db.js';
 import { getRegisteredEventIds } from '../db/registrationRepository.js';
-import { insertEvent } from '../db/eventRepository.js';
+import { insertEvent, listEvents, findEvent, saveEvent, markEventCancelled, withEventTransaction, hasRegistration, insertRegistration } from '../db/eventRepository.js';
 import { findSafeUserById } from '../db/userRepository.js';
 
 function eventError(message, status = 400) {
@@ -14,12 +13,13 @@ function eventText(value, label, min, max) {
   return value.trim();
 }
 
-export function createEvent(userId, input, now = Date.now()) {
-  // Any signed-in user can organize the event they create; identity never comes
-  // from the request body. Check here as well so non-HTTP callers share the rule.
+function requireActor(userId) {
   if (!Number.isSafeInteger(userId) || userId < 1 || !findSafeUserById(userId)) {
-    throw eventError('Sign in before creating an event', 401);
+    throw eventError('Sign in to manage events', 401);
   }
+}
+
+function validateEventInput(input, now) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw eventError('Event details are required');
   }
@@ -41,8 +41,46 @@ export function createEvent(userId, input, now = Date.now()) {
       !Number.isFinite(timestamp) || timestamp <= now) {
     throw eventError('Event date and time must be valid and in the future');
   }
-  const id = insertEvent(userId, { title, description, location, capacity: input.capacity, date: new Date(timestamp).toISOString() });
+  return { title, description, location, capacity: input.capacity, date: new Date(timestamp).toISOString() };
+}
+
+export function createEvent(userId, input, now = Date.now()) {
+  requireActor(userId);
+  const id = insertEvent(userId, validateEventInput(input, now));
   return getEventById(id);
+}
+
+function ownedEvent(userId, eventId) {
+  requireActor(userId);
+  if (!Number.isSafeInteger(eventId) || eventId < 1) throw eventError('Invalid event ID');
+  const event = findEvent(eventId);
+  if (!event) throw eventError('Event not found', 404);
+  if (event.organizer_id !== userId) throw eventError('Only the organizer can manage this event', 403);
+  return event;
+}
+
+export function updateEvent(userId, eventId, input, now = Date.now()) {
+  return withEventTransaction(() => {
+    const event = ownedEvent(userId, eventId);
+    if (event.cancelled_at) throw eventError('This event is cancelled', 409);
+    if (Date.parse(event.date) <= now) throw eventError('An event that has started cannot be edited', 409);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw eventError('Event details are required');
+    const keys = ['title', 'description', 'date', 'location', 'capacity'];
+    const changes = Object.fromEntries(keys.filter(key => Object.hasOwn(input, key)).map(key => [key, input[key]]));
+    if (!Object.keys(changes).length) throw eventError('Provide event fields to update');
+    const fields = validateEventInput({ ...event, ...changes }, now);
+    if (fields.capacity < event.registration_count) throw eventError('Capacity cannot be less than current registrations', 409);
+    return saveEvent(eventId, fields);
+  });
+}
+
+export function cancelEvent(userId, eventId, now = Date.now()) {
+  return withEventTransaction(() => {
+    const event = ownedEvent(userId, eventId);
+    if (event.cancelled_at) return event;
+    if (Date.parse(event.date) <= now) throw eventError('An event that has started cannot be cancelled', 409);
+    return markEventCancelled(eventId, new Date(now).toISOString());
+  });
 }
 
 export function getEventsForUser(userId = null) {
@@ -54,82 +92,21 @@ export function getEventsForUser(userId = null) {
 }
 
 export function getEvents() {
-  const db = getDb();
-  const events = db.prepare(`
-    SELECT e.*, 
-           (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) as registration_count
-    FROM events e
-    ORDER BY e.date ASC
-  `).all();
-  return events;
+  return listEvents();
 }
 
 export function getEventById(eventId) {
-  const db = getDb();
-  const event = db.prepare(`
-    SELECT e.*, 
-           (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) as registration_count
-    FROM events e
-    WHERE e.id = ?
-  `).get(eventId);
-  return event;
+  return findEvent(eventId);
 }
 
 export function registerUserForEvent(userId, eventId) {
-  const db = getDb();
-
-  // Begin transaction for atomicity and capacity control
-  db.exec('BEGIN TRANSACTION;');
-
-  try {
-    // 1. Check if event exists and get capacity
-    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
-    if (!event) {
-      const err = new Error('Event not found');
-      err.status = 404;
-      throw err;
-    }
-
-    // 2. Check if user exists
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-    if (!user) {
-      const err = new Error('User not found');
-      err.status = 404;
-      throw err;
-    }
-
-    // 3. Check for duplicate registration (AC-9)
-    const existingRegistration = db.prepare(
-      'SELECT * FROM registrations WHERE user_id = ? AND event_id = ?'
-    ).get(userId, eventId);
-
-    if (existingRegistration) {
-      const err = new Error('Already registered for this event');
-      err.status = 409;
-      throw err;
-    }
-
-    // 4. Check capacity (AC-2)
-    const regCountRow = db.prepare(
-      'SELECT COUNT(*) as count FROM registrations WHERE event_id = ?'
-    ).get(eventId);
-    const currentCount = regCountRow.count;
-
-    if (currentCount >= event.capacity) {
-      const err = new Error('This event is full');
-      err.status = 409;
-      throw err;
-    }
-
-    // 5. Insert registration (AC-1)
-    const result = db.prepare(
-      'INSERT INTO registrations (user_id, event_id) VALUES (?, ?)'
-    ).run(userId, eventId);
-
-    db.exec('COMMIT;');
-    return { success: true, registrationId: result.lastInsertRowid };
-  } catch (error) {
-    db.exec('ROLLBACK;');
-    throw error;
-  }
+  return withEventTransaction(() => {
+    const event = findEvent(eventId);
+    if (!event) throw eventError('Event not found', 404);
+    if (!findSafeUserById(userId)) throw eventError('User not found', 404);
+    if (event.cancelled_at) throw eventError('This event is cancelled', 409);
+    if (hasRegistration(userId, eventId)) throw eventError('Already registered for this event', 409);
+    if (event.registration_count >= event.capacity) throw eventError('This event is full', 409);
+    return { success: true, registrationId: insertRegistration(userId, eventId) };
+  });
 }
