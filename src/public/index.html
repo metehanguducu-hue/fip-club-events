@@ -51,12 +51,20 @@
     .capacity-badge { display: inline-block; border-radius: 20px; padding: .25rem .5rem; background: #f1f5f9; font-size: var(--text-sm); margin-bottom: var(--space-3); }
     .capacity-badge.full { background: #fee2e2; color: var(--danger); }
     .manage-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-    .cancel-confirm { padding: var(--space-3); margin-top: var(--space-3); background: #fff1f2; border-radius: 6px; }
+    .cancel-confirm, .registration-confirm { padding: var(--space-3); margin-top: var(--space-3); background: #fff1f2; border-radius: 6px; }
+    .registration-actions { margin-top: var(--space-3); }
+    .registration-actions p { margin-top: var(--space-2); }
+    .registration-confirm button { max-width: 100%; overflow-wrap: anywhere; }
     button.danger { color: var(--danger); border-color: var(--danger); }
+    .recommendation-card { padding: var(--space-3); border: 1px solid var(--border); border-radius: 8px; min-width: 0; overflow-wrap: anywhere; }
+    .recommendation-banner { background: #fef3c7; color: #78350f; border-radius: 6px; padding: var(--space-3); }
+    .event-link { display: inline-block; min-height: 44px; padding: .625rem 0; color: var(--primary); }
+    #recommendationForm { max-width: 650px; }
+    .event-card:target { outline: 3px solid var(--primary); outline-offset: 3px; }
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=manage1" type="module"></script>
+  <script src="/app.js?v=mcp1" type="module"></script>
 </head>
 <body>
   <header>
@@ -130,15 +138,32 @@
         <button id="discardEventEdit" type="button" hidden>Discard changes</button>
       </form>
     </details>
+    <details id="mcpPanel" class="panel" hidden>
+      <summary>MCP access</summary>
+      <p>Connect your tools to your account. Access lasts 15 minutes and ends when you sign out.</p>
+      <div class="manage-actions">
+        <button id="createMcpToken" type="button">Create MCP access token</button>
+        <button id="copyMcpToken" type="button" hidden>Copy token</button>
+        <button id="revokeMcpToken" type="button" hidden>Revoke access</button>
+      </div>
+      <p id="mcpStatus" role="status" aria-live="polite"></p>
+    </details>
     <section aria-labelledby="eventsTitle">
       <h2 id="eventsTitle">Campus Events</h2>
       <div id="eventsContainer" class="events-grid" aria-busy="true">Loading events...</div>
     </section>
     <section class="panel" aria-labelledby="recommendationsTitle">
       <h2 id="recommendationsTitle">AI Event Recommendations</h2>
-      <p>Personalized suggestions powered by Gemini AI.</p>
-      <button id="recommendBtn" type="button">Get AI Recommendations</button>
-      <div id="recommendationsResult" role="status" aria-live="polite">Click the button to get suggestions.</div>
+      <p>Find upcoming campus events matching your interests.</p>
+      <form id="recommendationForm">
+        <div>
+          <label for="recommendationInterests">Your interests (optional)</label>
+          <input id="recommendationInterests" name="interests" maxlength="500" value="Web Development, AI" aria-describedby="interestsHelp">
+          <p id="interestsHelp" class="muted">Choose up to six topics, separated by commas. These topics and campus event details are sent to Gemini to find matches.</p>
+        </div>
+        <button id="recommendBtn" type="submit">Get AI Recommendations</button>
+      </form>
+      <div id="recommendationsResult" role="status" aria-live="polite" aria-busy="false">Choose your interests and get suggestions.</div>
     </section>
   </main>
 </body>

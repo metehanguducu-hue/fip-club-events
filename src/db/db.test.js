@@ -66,7 +66,7 @@ test('[AC-26] Numbered migrations preserve legacy rows and run only once', () =>
     assert.strictEqual(legacy.prepare('SELECT user_id FROM registrations WHERE id = 100').get().user_id, 50);
     legacy.prepare('UPDATE events SET cancelled_at = ? WHERE id = 75').run('2029-01-01T00:00:00Z');
     runMigrations();
-    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 2);
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 3);
     assert.strictEqual(legacy.prepare('SELECT cancelled_at FROM events WHERE id = 75').get().cancelled_at, '2029-01-01T00:00:00Z');
     assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = 75').get().n, 1);
   } finally {

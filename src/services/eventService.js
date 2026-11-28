@@ -1,4 +1,4 @@
-import { getRegisteredEventIds } from '../db/registrationRepository.js';
+import { getRegisteredEventIds, deleteRegistration } from '../db/registrationRepository.js';
 import { insertEvent, listEvents, findEvent, saveEvent, markEventCancelled, withEventTransaction, hasRegistration, insertRegistration } from '../db/eventRepository.js';
 import { findSafeUserById } from '../db/userRepository.js';
 
@@ -83,12 +83,23 @@ export function cancelEvent(userId, eventId, now = Date.now()) {
   });
 }
 
-export function getEventsForUser(userId = null) {
+function registrationDeadline(event) {
+  return Date.parse(event.date) - 24 * 60 * 60 * 1000;
+}
+
+export function getEventsForUser(userId = null, now = Date.now()) {
   const registeredIds = new Set(userId == null ? [] : getRegisteredEventIds(userId));
-  return getEvents().map((event) => ({
-    ...event,
-    is_registered: registeredIds.has(event.id)
-  }));
+  return getEvents().map(event => {
+    const registered = registeredIds.has(event.id);
+    const deadline = registrationDeadline(event);
+    return {
+      ...event,
+      is_registered: registered,
+      can_cancel_registration: registered && !event.cancelled_at && Number.isFinite(deadline) && Number.isFinite(now) && now <= deadline,
+      registration_cancellation_deadline: registered && !event.cancelled_at && Number.isFinite(deadline)
+        ? new Date(deadline).toISOString() : null
+    };
+  });
 }
 
 export function getEvents() {
@@ -108,5 +119,23 @@ export function registerUserForEvent(userId, eventId) {
     if (hasRegistration(userId, eventId)) throw eventError('Already registered for this event', 409);
     if (event.registration_count >= event.capacity) throw eventError('This event is full', 409);
     return { success: true, registrationId: insertRegistration(userId, eventId) };
+  });
+}
+
+export function cancelEventRegistration(userId, eventId, now = Date.now()) {
+  return withEventTransaction(() => {
+    requireActor(userId);
+    if (!Number.isSafeInteger(eventId) || eventId < 1) throw eventError('Invalid event ID');
+    const event = findEvent(eventId);
+    if (!event) throw eventError('Event not found', 404);
+    if (event.cancelled_at) throw eventError('This event is cancelled; existing registrations are kept', 409);
+    if (!hasRegistration(userId, eventId)) throw eventError('You are not registered for this event', 404);
+    const deadline = registrationDeadline(event);
+    // Inclusive cutoff: exactly 24 hours before start is allowed. Invalid dates fail closed.
+    if (!Number.isFinite(deadline) || !Number.isFinite(now) || now > deadline) {
+      throw eventError('Registration cancellation closes 24 hours before the event starts', 409);
+    }
+    if (deleteRegistration(userId, eventId) !== 1) throw eventError('Registration could not be cancelled', 409);
+    return { success: true, eventId };
   });
 }

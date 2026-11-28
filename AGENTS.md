@@ -19,6 +19,7 @@ Club Events is a university event management system for students and club organi
 - Folder layout: `src/routes/` for HTTP handlers, `src/services/` for business logic, `src/db/` for SQLite queries and migrations, `mcp-server/` for MCP server.
 - Naming: camelCase for variables/functions, PascalCase for classes/components, kebab-case for filenames.
 - Business rules live exclusively in `src/services/`.
+- Participant cancellation uses `cancelEventRegistration` in the event service: own registration only, inclusive 24-hour cutoff, transactional deletion and capacity release. SQL stays in `registrationRepository.js`.
 - Errors are returned as JSON objects with `{ error: "message" }` and appropriate HTTP status codes (400, 401, 403, 404, 409, 500).
 
 ## Layers
@@ -26,7 +27,7 @@ Club Events is a university event management system for students and club organi
 Requests arrive two ways and both end in the same place:
 
 - HTTP route handler (`src/routes/`) → service (`src/services/`) → data access (`src/db/`) → database (SQLite)
-- MCP tool (`mcp-server/server.js`) → **the same service** (`src/services/`) → data access (`src/db/`) → database (SQLite)
+- MCP tool (`mcp-server/server.cjs`) → **the same service** (`src/services/`) → data access (`src/db/`) → database (SQLite)
 
 A route handler reads the request and turns a result into a status code. A service holds the
 rules and knows nothing about HTTP or about MCP. Only the data layer writes SQL. An MCP tool
@@ -38,13 +39,16 @@ that talks to the database directly is a second, unguarded way into your data: n
 - The key comes from an environment variable (`GEMINI_API_KEY`) and is never committed or logged.
 - Every call has a timeout (3s) and a deterministic fallback, so the app still works when the provider is down or rate-limited.
 - The model's output is re-checked against real data before anything is saved or shown.
-- Tests never call the provider: they pass in a fake client.
+- Tests never call the provider: they pass in a fake client. Recommendation checks are included in `npm test`.
+- The current recommendation slice sends interests and public event details only; attendance-history/membership matching is not yet implemented.
+- AI IDs are checked against the candidate list and freshly read eligible events; raw provider output is never shown.
 
 ## The MCP server
 <!-- Where it lives and how it authenticates. -->
 - Lives in `mcp-server/`, grew out of Exercise 1.
 - Every tool calls a service function; none touches the data layer or the database directly.
-- It carries a user, and enforces exactly the same authorization rules as the HTTP API.
+- Project calls require a 15-minute user-bound token issued at `/auth/mcp-token`; userId arguments cannot authorize a call. Only token hashes are stored. Logout/revoke/replacement invalidate the session token.
+- `projectToolService.js` dispatches to shared services; `toolAuthService.js` validates credentials. Startup runs migrations, including new 003; earlier migrations are unchanged.
 - Adding a tool means adding a row to the table in `SPEC.md` too.
 
 ## Tests and coverage
@@ -69,3 +73,6 @@ that talks to the database directly is a second, unguarded way into your data: n
 - lower a coverage threshold or switch off a CI job to make the build green
 - add an MCP tool that reaches past the service layer
 - log a prompt that contains somebody's personal data
+
+## Approved update — 2026-11-28
+The user approved MCP authentication/authorization and CI coverage corrections in this session. No dependency installation, secret edits, remote pushes or threshold reductions are part of this update.

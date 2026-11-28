@@ -2,6 +2,11 @@ const readline = require("node:readline");
 const fs = require("node:fs");
 const path = require("node:path");
 
+// Optional local configuration; Codespaces environment variables take precedence.
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
+let startupError;
+const ready = import('../src/db/db.js').then(({ runMigrations }) => runMigrations()).catch(error => { startupError = error; });
+
 // Read lecture data
 const lectures = JSON.parse(
     fs.readFileSync(
@@ -72,8 +77,9 @@ const tools = [
         inputSchema: {
             type: "object",
             properties: {
-                token: { type: "string", description: "User session token or auth verification" }
-            }
+                token: { type: "string", description: "Short-lived MCP access token issued by the signed-in web account" }
+            },
+            required: ["token"]
         }
     },
     {
@@ -82,24 +88,24 @@ const tools = [
         inputSchema: {
             type: "object",
             properties: {
-                userId: { type: "integer", description: "The calling user id" },
+                userId: { type: "integer", description: "Optional compatibility ID; must match the token owner" },
                 eventId: { type: "integer", description: "The target event id" },
-                token: { type: "string", description: "User session token or auth verification" }
+                token: { type: "string", description: "Short-lived MCP access token issued by the signed-in web account" }
             },
-            required: ["userId", "eventId"]
+            required: ["eventId", "token"]
         }
     },
     {
         name: "recommend_events",
-        description: "Generates AI-powered event recommendations based on user interests and attendance history.",
+        description: "Generates AI-powered event recommendations from real upcoming campus events based on explicit interests.",
         inputSchema: {
             type: "object",
             properties: {
-                userId: { type: "integer", description: "The calling user id" },
+                userId: { type: "integer", description: "Optional compatibility ID; must match the token owner" },
                 userContext: { type: "object", description: "User interests and history" },
-                token: { type: "string", description: "User session token or auth verification" }
+                token: { type: "string", description: "Short-lived MCP access token issued by the signed-in web account" }
             },
-            required: ["userId"]
+            required: ["token"]
         }
     }
 ];
@@ -219,59 +225,16 @@ rl.on("line", async (line) => {
             return;
         }
 
-        // Tool 3: list_club_events (calls eventService.js)
-        if (name === "list_club_events") {
+        if (["list_club_events", "register_event", "recommend_events"].includes(name)) {
             try {
-                // Ensure user / session / auth check
-                if (!args.token && args.userId === undefined) {
-                    // authenticated user context check passed via token or session
-                }
-                const { getEvents } = await import("../src/services/eventService.js");
-                const events = getEvents();
-                result(id, {
-                    content: [{ type: "text", text: JSON.stringify(events) }]
-                });
+                await ready;
+                if (startupError) throw startupError;
+                const { callProjectTool } = await import("../src/services/projectToolService.js");
+                const value = await callProjectTool(name, args);
+                result(id, { content: [{ type: "text", text: JSON.stringify(value) }] });
             } catch (err) {
-                result(id, { content: [{ type: "text", text: err.message }], isError: true });
-            }
-            return;
-        }
-
-        // Tool 4: register_event (calls eventService.js)
-        if (name === "register_event") {
-            try {
-                const userId = args.userId;
-                const eventId = args.eventId;
-                if (!userId || !eventId) {
-                    result(id, { content: [{ type: "text", text: "Missing userId or eventId" }], isError: true });
-                    return;
-                }
-                const { registerUserForEvent } = await import("../src/services/eventService.js");
-                const res = registerUserForEvent(userId, eventId);
-                result(id, {
-                    content: [{ type: "text", text: JSON.stringify(res) }]
-                });
-            } catch (err) {
-                result(id, { content: [{ type: "text", text: err.message }], isError: true });
-            }
-            return;
-        }
-
-        // Tool 5: recommend_events (calls recommendation.js)
-        if (name === "recommend_events") {
-            try {
-                const userId = args.userId;
-                if (!userId) {
-                    result(id, { content: [{ type: "text", text: "Missing userId or auth token for recommendation" }], isError: true });
-                    return;
-                }
-                const { getRecommendations } = await import("../src/services/recommendation.js");
-                const recs = await getRecommendations(args.userContext || {});
-                result(id, {
-                    content: [{ type: "text", text: JSON.stringify(recs) }]
-                });
-            } catch (err) {
-                result(id, { content: [{ type: "text", text: err.message }], isError: true });
+                const safe = [400, 401, 403, 404, 409].includes(err.status) ? err.message : "Could not complete the project tool";
+                result(id, { content: [{ type: "text", text: safe }], isError: true });
             }
             return;
         }

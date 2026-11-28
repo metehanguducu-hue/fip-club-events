@@ -1,47 +1,76 @@
-# Defence notes
+# Defence preparation — Club Events
 
-<!-- Exercise 5 writes this, before the defence, while the project is fresh.
-     These are your own answers, in your own words. The question bank is on the course
-     site under Resources → The defence. The committee will not ask whether an agent
-     wrote the code; everyone in the room knows it did, and the course required it.
-     It will ask whether the system is yours. -->
+Metehan Güdücü — 273223008. Prepared from the current source and observed checks on 28 November 2026. These are study notes to practise and revise in my own words, not proof that every explanation has already been rehearsed.
 
 ## What it does
 
-<!-- Two sentences, then the demo. Who uses it, and for what. -->
+Club Events is a campus event application for participants and event organizers. A user can sign in, create/manage their own event, register without exceeding capacity, cancel an eligible registration, and get AI-assisted suggestions drawn from real event data.
+
+## Demo plan (about 5–7 minutes)
+
+1. Show the dashboard and sign in with a local account. Show Google sign-in separately; do not display credentials or .env.
+2. Create a demonstration event at least three days in the future with capacity 2. This keeps the 24-hour cancellation rule easy to demonstrate. Use explicit names such as Demo AI Workshop so it is distinct from other data.
+3. Register, show Registered and the increased count, reload and show the state persists. The UI disables repeat registration; automated API tests demonstrate the server also refuses duplicates/full events.
+4. Cancel my registration, show confirmation, the reduced count and the ability to register again. Explain that exactly 24 hours remaining is allowed, while less than 24 hours is refused.
+5. Show organizer edit controls on my event. Explain that another account cannot edit it; HTTP/service tests cover the denied operation. Organizer cancellation preserves registrations and closes registration/editing.
+6. Enter Web Development, AI and request recommendations. Explain the difference between the database event facts and the AI-written match reason. If fallback appears, explain it honestly rather than calling it an AI success. A live request is unnecessary when no eligible events exist.
+7. Create an MCP token and show only its expiry, then revoke it. Do not expose or paste the token. Open the project-tool dispatcher and explain how actor identity is obtained.
+8. Show the test/coverage result and /health. Mention the successful Docker build/startup check and the limits in READINESS.md.
+
+Do not use the old November sample events to demonstrate an open cancellation deadline. Do not change the system clock or alter database rows to fake a result. The exact deadline and timezone boundaries have automated tests.
 
 ## The three files I will open
 
-<!-- Pick them now, not on the day. One should show a rule being enforced,
-     one should show a boundary between layers, one is yours to choose. -->
-
-1. ``, because
-2. ``, because
-3. ``, because
+1. src/services/eventService.js: participant cancellation cutoff, owner-only management and transactional registration rules.
+2. src/services/projectToolService.js: MCP identity is resolved from a credential, optional userId cannot select an actor, and calls reuse shared services. Follow a call to src/db/eventRepository.js if asked about SQL.
+3. src/services/recommendation.js: bounded real candidates, JSON IDs/reasons, three-second deadline, fresh data validation and deterministic fallback.
 
 ## Decisions I can defend
 
-<!-- One paragraph each: what I chose, what I rejected, and what would change my mind.
-     "The agent chose it" is not an answer. -->
+### Stack
 
-- Stack:
-- Where the rules live:
-- Authentication and authorization:
-- The model, and why that one:
-- What the MCP server exposes, and what it deliberately does not:
-- The database shape:
+The application extends the Node/Express laboratory project. SQLite keeps a small course application easy to run without an external database server. Vanilla JavaScript handles the dashboard without a framework build. This is a single-instance design; multiple replicas or heavier simultaneous writes would require revisiting storage and session architecture.
+
+### Where the rules live
+
+A route reads the request and translates errors into HTTP responses. The service checks business rules. A repository executes parameterized SQL. HTTP and MCP must reach the same service checks; a disabled button alone is never authorization.
+
+### Authentication and authorization
+
+Authentication answers who is signed in. Authorization decides whether that account may edit/cancel a particular event or remove a particular registration. Local passwords are bcrypt hashes, not plaintext or reversible encryption. Verified Google emails use the same normalized account lookup; an unverified email cannot link an account. The creator becomes an event's organizer; there is no separate administrator/organizer role system.
+
+HTTP actor identity comes from the Passport session. MCP tools use a random 15-minute token issued to that session. Only a SHA-256 token hash is stored. A caller's chosen userId cannot grant authority; mismatches are rejected. Logout/revoke/replacement invalidate that session's token. Another web session remains independent. Closing a tab alone does not revoke the token.
+
+### Registration and the database
+
+A registration links user_id and event_id. UNIQUE(user_id,event_id) prevents duplicate rows. A BEGIN IMMEDIATE transaction groups the existence, cancellation, duplicate and capacity checks with the insertion. SQLite serializes writers, so two competing writes cannot both pass the last-place check within this transaction. On an error, changes roll back. The service layer expresses the rule; transaction/SQL operations are implemented in the data layer.
+
+A participant cancellation deletes only the caller's registration and immediately frees a place. Organizer event cancellation instead marks cancelled_at and keeps the attendance rows. Those are different operations and deliberately have different data effects. Numbered migrations apply once and preserve existing IDs, hashes and registrations; migration 003 adds the token table.
+
+### Time handling
+
+The event form converts local date/time to an explicit UTC timestamp. Server validation requires an explicit timezone for new/edited events. Cancellation compares absolute timestamps against event start minus 24 hours and includes equality. Malformed dates fail closed. The old seeded dates are legacy data and are not suitable for a future-event demo.
+
+### The model and its limits
+
+Gemini is called through @google/genai in one service file. The current model identifier is selected in code; MODEL_NAME is not read. Interests and a bounded list of public event details are sent, without account emails or attendance identities. The model may choose IDs and short reasons, but displayed title/date/location/capacity come from SQLite. IDs must belong to the original candidate set and still be eligible after the response arrives.
+
+No eligible events means no provider call. Missing key, timeout, errors and unusable output fall back to earliest eligible events. The fallback is labeled. This guards the application against fabricated event IDs; it does not prove that every reason is a perfect interpretation of the user's interests. Attendance history is not yet used.
+
+### MCP exposure
+
+The project exposes list_club_events, register_event and recommend_events using shared services. The two original lecture tools remain for laboratory compatibility. No project tool writes SQL directly. The current server is a stdio JSON-RPC process. Protocol conformance alone does not prove authorization: the old 12 checks passed even when userId was trusted, which is why real authorization subprocess tests were added.
 
 ## How I know it works
 
-<!-- Evidence, not claims. Which tests prove which acceptance criteria, what the
-     coverage numbers are and what they do not tell you, what you checked by hand. -->
+The user ran 76 tests with zero failures and both coverage gates in Codespaces. Service lines, branches and functions are 100%; overall src results are 87.37%, 85.06% and 93.66%, respectively. Actual front-end JavaScript is covered through a minimal DOM harness; browser layout and keyboard behavior require separate checks. Provider tests use fakes/mocked fetch rather than real network requests.
+
+The user's screenshots verify Google sign-in, a real AI matching card, registration/cancellation UI, token issue/expiry and revocation. They also verify Docker build, container startup and /health returning status ok. These observations do not prove an externally hosted deployment, remote CI success, every current mobile layout, or volume persistence across replacement.
 
 ## What is wrong with it
 
-<!-- List your gaps before the committee does. Ranked by risk, from READINESS.md. -->
+See READINESS.md. The principal declared gaps are university-email enforcement and attendance-history recommendations. Registration creation does not yet reject an already-started event. There is no confirmed final public deployment URL, remote CI has not been reviewed, and the latest full keyboard/mobile check remains open. Search/filtering, membership/broadcasts and attendee management are broader planned features, not claimed implemented here.
 
 ## The thing in this repository I did not write and cannot explain
 
-<!-- Answer this one honestly, in writing, before the defence. Everybody has one.
-     Finding it now means you either learn it or say so plainly on the day, and both
-     of those go better than being shown it by somebody else. -->
+I used assistant help to implement and review parts of this project. This review has not assessed my personal understanding. Before the defence I need to explain BEGIN IMMEDIATE, the bcrypt-versus-token-hash distinction, Passport sessions, time boundaries and the model response validation without reading this paragraph. Any point I cannot explain should be practised or stated honestly; an automatically generated claim of mastery would be misleading.

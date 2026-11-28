@@ -1,71 +1,80 @@
-# Web Development course · your workspace
+# Club Events Management System
 
-This repository is your workspace for the whole course: Exercise 1 in `mcp-server/`, and your project (Exercises 2–5) in the rest of it. Everything runs in your browser through GitHub Codespaces, so nothing needs to be installed on your laptop.
+FIP project — Metehan Güdücü, Faculty No. 273223008, Technical University of Sofia.
 
-By the end you hand in one working application: a backend and a frontend over a real database, sign-in with a password **and** with a provider, a feature that uses a model, your own MCP server over the same data, a UI that holds up on a phone and a keyboard, and tests that trace to the criteria in your spec. The full target is on the course site under **Resources → The course project**, and the questions you will be asked about it are under **Resources → The defence**. Read both before you start Exercise 2.
+Club Events lets users discover campus events, sign in, create and manage their own events, register with capacity protection, cancel eligible registrations, and request grounded AI recommendations. It extends the earlier web development laboratory template. This README describes the implemented application; unresolved requirements are recorded in READINESS.md instead of claimed complete.
 
-## Start
+Repository: https://github.com/metehanguducu-hue/fip-club-events
 
-1. On the course template page, click **Use this template → Create a new repository**. Make it **public** and name it `webdev-<your faculty number>`.
-2. Your repository is public, so the lecturer and your Exercise 5 review partner can read it without an invitation. That also means **no keys, passwords or client secrets ever go into it**: put them in **Settings → Secrets and variables → Codespaces** instead, where the workspace picks them up as environment variables.
-3. Click **Code → Codespaces → Create codespace on main**. The first start takes a few minutes while the tools are installed.
-4. When the terminal shows `Workspace ready`, type `gemini` and follow the sign-in steps on the course setup page.
-5. Fill in `AGENTS.md` as you go, and add one entry to `AGENT_LOG.md` and `USAGE.md` after every agent session.
+## Implemented features
 
-The course setup page explains accounts, sign-in, free limits and what to do if something goes wrong.
+- Email/password registration and login, bcrypt password hashes, Google OAuth and shared Passport sessions.
+- Event creation with future dates, organizer-only editing/cancellation, capacity validation and preserved registrations when an organizer cancels an event.
+- Registration with duplicate and capacity checks in a transaction; own registration cancellation at least 24 hours before the start, including the exact boundary.
+- Gemini selects from real upcoming active events with places available. Interests are editable; IDs are validated against candidates and refreshed database data. Errors/timeouts use deterministic fallback events.
+- Three authenticated MCP project tools use the same services as HTTP. Session-issued tokens last 15 minutes; replacement, revoke and logout invalidate them.
+- A responsive dashboard with labeled forms and loading, error, empty and success feedback. Updated browser layout/accessibility checks remain listed in docs/UI.md.
+- SQLite migrations, automated tests, coverage gates and a Docker runtime with a named-volume option.
 
-## What is already here
+## Requirements and local start
 
-| Path | What it is for |
-|---|---|
-| `.devcontainer/` | The workspace definition: Node 22, Python 3.12, SQLite, Docker, GitHub CLI, Gemini CLI |
-| `.gemini/settings.json` | Tells Gemini CLI to read `AGENTS.md`, and where it finds your MCP servers (Exercise 1) |
-| `.vscode/mcp.json` | The same for Copilot, if you use it (the key is `servers`) |
-| `.github/workflows/ci.yml` | Runs your tests, the coverage gate, the MCP conformance check and the spec check on every push |
-| `AGENTS.md` | Instructions your agent reads every session |
-| `SPEC.md` | Your project specification (Exercise 2) |
-| `AGENT_LOG.md`, `USAGE.md` | The logs you keep from Exercise 1 on |
-| `mcp-server/` | Exercise 1, with `lectures.json`, `messages.jsonl` and the self-check `check.mjs` |
-| `checks/` | One self-check per exercise: `node checks/ex2.mjs`, `ex3`, `ex4`, `ex5`, plus `project.mjs` before the defence |
-| `docs/UI.md` | The UI checklist your project is graded against (Exercise 4) |
-| `DEFENSE.md` | Your notes for the defence (Exercise 5) |
-| `.env.example` | Every environment variable your app needs, with placeholder values |
-| `course.json` | How to start your MCP server, and where your deployment answers |
+Use Node.js 22.13 or newer in the Node 22 line (Node 24 also used for the local review), npm and a configured Google OAuth Web application client. The runtime uses node:sqlite. Do not replace the supplied lockfile just to install dependencies.
 
-## Fill in `course.json` first
+    npm ci
+    cp -n .env.example .env
 
-Two facts about your copy that nobody can work out by reading the code:
+Edit only your private .env with SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_BASE_URL. GEMINI_API_KEY is optional. DB_PATH selects the SQLite file; DATABASE_URL is not used. Never commit real credentials. The server currently requires Google credentials even when using local login.
 
-```json
-{
-  "mcp": "npm run mcp",
-  "liveUrl": "https://webdev-121220001.onrender.com"
-}
-```
+Run from the repository root:
 
-`mcp` is the command that starts your MCP server, which the Exercise 1 check runs, so
-add an `mcp` script to `package.json` and leave the default alone. `liveUrl` is filled
-in at Exercise 4. The self-checks read both.
+    npm start
 
-## Check yourself before you hand in
+npm start loads .env. Existing process environment variables take precedence. For the user's current Codespace, keep the forwarded 3001 URL in PUBLIC_BASE_URL and use:
 
-Each exercise ships a self-check you run from the repository root:
+    env -u GOOGLE_CLIENT_ID -u GOOGLE_CLIENT_SECRET -u PUBLIC_BASE_URL -u GEMINI_API_KEY PORT=3001 npm start
 
-```bash
-node mcp-server/check.mjs -- node mcp-server/server.js   # exercise 1
-node checks/ex2.mjs                                       # exercise 2
-node checks/ex3.mjs                                       # exercise 3
-node checks/ex4.mjs https://your-app.onrender.com         # exercise 4, URL optional
-node checks/ex5.mjs                                       # exercise 5
-node checks/project.mjs                                   # the night before the defence
-```
+This command removes inherited overrides for that child process so Node loads the saved .env values; it does not edit the file. Register exactly PUBLIC_BASE_URL + /auth/google/callback in the OAuth client's authorized redirect URIs. PUBLIC_BASE_URL contains only the origin, without a callback path or duplicated variable assignment.
 
-They check **structure**, not quality: they catch a missing section, an unwritten acceptance criterion or a fix committed without its test. Every check must pass before you hand in: an exercise that fails one comes back to you as incomplete. Passing them all is the minimum, not the point. What the work is worth is decided by the evidence you wrote down and by the defence at the end of the course, where you explain your own code.
+Migrations run at startup. Development seeds legacy demo events only when the event table is empty. Their November 2026 dates may already be past: create a new future event for a demonstration. Production does not seed demo accounts/events.
 
-## Showing your work
+## Verification
 
-When an exercise is done, commit and push, so your work is on GitHub and CI has run on it. Then ask the assistant to check your work in the room. They go through the exercise page's **What the assistant checks** list with you, at your codespace, and either accept the exercise or tell you exactly what is still missing.
+    npm test
+    npm run coverage
+    node mcp-server/check.mjs -- node mcp-server/server.cjs
 
-## Save your free quota
+On 28 November 2026, the user's Codespace output showed 76 tests passing, zero failures, service lines/branches/functions at 100%, and overall src coverage of 87.37% lines, 85.06% branches and 93.66% functions. The overall measurement includes actual dashboard JavaScript exercised in a minimal DOM harness; it is not a real-browser rendering test. The legacy MCP protocol checker passed 12/12 in the local review, and additional real subprocess tests check project authorization. Provider tests do not call live Google or Gemini.
 
-Stop the codespace when you finish (**Code → Codespaces → … → Stop codespace**) and delete codespaces you no longer need.
+CI is configured in .github/workflows/ci.yml, but the actual remote run for the final commits has not yet been inspected. A passing local test is not evidence of a completed push or green remote CI.
+
+## Docker
+
+See CONTAINER-RUN.md for full commands and persistent storage. The image starts node server.js with environment settings injected at runtime; it does not require .env inside the image. The image defaults DB_PATH to /data/database.sqlite. Mount a named volume at /data.
+
+On 28 November 2026, the user successfully built fip-club-events, launched fip-container-check with a named volume and injected configuration, and received {"status":"ok"} from http://localhost:3002/health. Database survival across container replacement and externally hosted deployment are not yet verified.
+
+## API and architecture
+
+HTTP handlers in src/routes and the MCP entry point call src/services. Data access and SQL live in src/db. The dashboard is src/public/index.html and src/public/app.js. See SPEC.md for acceptance criteria and test mappings; see DEFENSE.md for an explanation and demo plan.
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET /health | Minimal readiness JSON |
+| POST /auth/register, POST /auth/login | Local account/session |
+| GET /auth/google, GET /auth/google/callback | Google OAuth |
+| POST /auth/logout | Logout and corresponding MCP revocation |
+| POST /auth/mcp-token | Issue a token to the signed-in session |
+| POST /auth/mcp-token/revoke | Revoke that session's MCP access |
+| GET /api/events, GET /api/events/:id | Event data; list includes current-user registration flags |
+| POST /api/events | Create an event as the current user |
+| PATCH /api/events/:id | Owner updates an active future event |
+| POST /api/events/:id/cancel | Owner cancels an active future event |
+| POST /api/events/:id/register | Register the signed-in user |
+| DELETE /api/events/:id/registration | Cancel the user's registration before the cutoff |
+| POST /api/recommendations | Interests-based recommendations or fallback |
+
+For MCP setup and the token argument, see mcp-server/README.md. The website and MCP must point to the same DB_PATH. Tool tokens are private credentials, not user IDs. The current stdio server expects a token argument on each project call; it is not a remote HTTP OAuth MCP server.
+
+## Current delivery state
+
+A confirmed public deployment URL has not been recorded; course.json liveUrl is still empty. A private Codespaces forwarded URL is a development preview. University-email enforcement and attendance-history-based recommendations are declared requirements with implementation gaps. See READINESS.md for these and other current limits. No peer review, remote deployment or personal mastery is invented by these documents.

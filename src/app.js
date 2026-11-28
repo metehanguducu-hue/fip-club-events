@@ -10,6 +10,7 @@ export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+  app.get('/health', (req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }));
 
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));

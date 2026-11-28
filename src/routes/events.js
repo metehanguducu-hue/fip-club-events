@@ -1,5 +1,5 @@
 import express from 'express';
-import { registerUserForEvent, getEventsForUser, getEventById, createEvent, updateEvent, cancelEvent } from '../services/eventService.js';
+import { registerUserForEvent, cancelEventRegistration, getEventsForUser, getEventById, createEvent, updateEvent, cancelEvent } from '../services/eventService.js';
 import { getRecommendations } from '../services/recommendation.js';
 
 const router = express.Router();
@@ -77,13 +77,25 @@ router.post('/events/:id/register', authenticateUser, (req, res) => {
   }
 });
 
+router.delete('/events/:id/registration', authenticateUser, (req, res) => {
+  try {
+    const result = cancelEventRegistration(req.user.id, Number(req.params.id));
+    res.json({ ...result, message: 'Your registration has been cancelled' });
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not cancel registration' : error.message });
+  }
+});
+
 router.post('/recommendations', async (req, res) => {
   try {
     const userContext = req.body?.userContext || {};
     const result = await getRecommendations(userContext);
-    res.json(result);
+    res.set('Cache-Control', 'private, no-store').json(result);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to get recommendations' });
+    res.status(err.status === 400 ? 400 : 500).json({
+      error: err.status === 400 ? err.message : 'Failed to get recommendations'
+    });
   }
 });
 

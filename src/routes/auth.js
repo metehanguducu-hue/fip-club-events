@@ -2,6 +2,7 @@ import express from 'express';
 import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import * as authService from '../services/authService.js';
+import { issueMcpToken, revokeMcpSession } from '../services/toolAuthService.js';
 
 const router = express.Router();
 
@@ -68,9 +69,23 @@ router.get('/me', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ user: req.user || null });
 });
 
+router.post('/mcp-token', (req, res, next) => {
+  if (!req.isAuthenticated()) return res.status(401).json({ error: 'Please sign in' });
+  try { res.set('Cache-Control', 'no-store').json(issueMcpToken(req.user.id, req.sessionID)); }
+  catch (error) { next(error); }
+});
+
+router.post('/mcp-token/revoke', (req, res, next) => {
+  if (!req.isAuthenticated()) return res.status(401).json({ error: 'Please sign in' });
+  try { revokeMcpSession(req.sessionID); res.json({ success: true }); }
+  catch (error) { next(error); }
+});
+
 router.post('/logout', (req, res, next) => {
+  const tokenSession = req.sessionID;
   req.logout((error) => {
     if (error) return next(error);
+    try { revokeMcpSession(tokenSession); } catch (error) { return next(error); }
     req.session.destroy((error) => {
       if (error) return next(error);
       res.clearCookie('connect.sid', { path: '/' });

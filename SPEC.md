@@ -18,9 +18,9 @@ Club events
 
 ## The model feature
 - Model: Google Gemini API (via `@google/genai`)
-- Input: Student's past registered event categories, club memberships, and current date.
-- Output: A JSON-formatted list of personalized event recommendations with short rationale text.
-- When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to trending/upcoming events, and displays a friendly banner: "AI recommendations currently unavailable; showing popular events instead."
+- Input (current slice): Up to six user-entered interests, the current date, and up to 30 real upcoming campus events with free places. Account details, emails and attendance identities are not sent to the provider. Attendance history and club-membership matching remain follow-ups.
+- Output: JSON event IDs and short match reasons. IDs are checked against the supplied candidate set and freshly read events; displayed titles, dates, locations and free places always come from SQLite. At most three cards are shown; cancelled, started/past and full events are excluded.
+- When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to the earliest upcoming events with free places, and displays a friendly banner: "AI recommendations currently unavailable; showing upcoming events instead."
 
 ## Auth
 - Event creation: Any authenticated user may create an event and becomes its organizer. There is no separate global organizer role in this slice; edit/cancel permissions are enforced in the service using the stored organizer ID.
@@ -33,9 +33,9 @@ Club events
 ## MCP tools
 | Tool | What it does | Who may call it |
 | --- | --- | --- |
-| `list_club_events` | Returns a list of all upcoming university club events with current registration counts. | Any authenticated user or student |
-| `register_event` | Registers the calling user for a specified event ID, checking capacity constraints. | Any student member |
-| `recommend_events` | Generates AI-powered event recommendations based on user interests and attendance history. | Any authenticated student |
+| `list_club_events` | Returns a list of all upcoming university club events with current registration counts. | A user with a valid MCP access token |
+| `register_event` | Registers the calling user for a specified event ID, checking capacity constraints. | The token owner; arbitrary user IDs cannot grant authority |
+| `recommend_events` | Selects real upcoming campus events using explicit interests and validated model output. | A user with a valid MCP access token |
 
 ## UI
 - Stack: Node.js, Express, SQLite, and vanilla HTML/CSS/JavaScript with responsive layout and clear states.
@@ -95,9 +95,9 @@ Club events
 | AC-3 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser checks in `EVENT-CREATION-UPDATE.md` |
 | AC-4 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
 | AC-5 | `src/routes/auth.test.js` |
-| AC-6 |  |
-| AC-7 |  |
-| AC-8 |  |
+| AC-6 | `src/services/registrationCancellation.test.js`, `src/routes/registrationCancellation.test.js`; browser checks in `REGISTRATION-CANCELLATION-UPDATE.md` |
+| AC-7 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md`. Attendance-history matching is not implemented. |
+| AC-8 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md` |
 | AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-10 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
 | AC-11 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
@@ -121,7 +121,7 @@ Club events
 - Local authentication: implemented with input validation, bcrypt, shared Passport sessions and verified-email Google linking. SQL for user lookup/creation is in `src/db/userRepository.js`.
 - The event HTTP registration tests now use real login cookies instead of demo user identities.
 - Local forms and loading/error/success states are implemented. See `AUTH-UPDATE.md` for actual verification and remaining project work.
-- Coverage has not been certified by this auth update; the existing thresholds and unrelated AI/MCP work are unchanged.
+- Later verification on 28 November 2026: 76 tests pass; service lines/branches/functions are 100%; overall src is 87.37/85.06/93.66. CI is configured to enforce the existing thresholds; the actual remote run is not yet reviewed. Current scope gaps are tracked in READINESS.md. This does not remove or waive any acceptance criterion.
 
 ### Slice 3: Event registration with capacity control
 
@@ -150,3 +150,44 @@ Club events
 | AC-1 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-2 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
+
+### Slice 5: Grounded AI recommendations
+
+- [AC-27] AI selections can reference only real, upcoming, non-cancelled events with free places. Database details are re-read after generation, and unknown/duplicate IDs cannot appear.
+- [AC-28] The UI accepts up to six interests and shows compact recommendation cards with dates, locations, available places, short reasons and a link to the campus event. Model text is never interpreted as HTML.
+- [AC-29] The provider is not called when there are no eligible events. The UI shows a useful empty state rather than inventing events.
+- [AC-30] Invalid model output, errors and deadlines use a deterministic upcoming-event fallback; account/topic/event changes clear stale recommendations.
+
+| Criterion | Test/evidence |
+| --- | --- |
+| AC-27 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js` |
+| AC-28 | Browser verification recorded in `AI-RECOMMENDATIONS-UPDATE.md` |
+| AC-29 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser verification |
+| AC-30 | `src/services/recommendation.test.js`; browser verification |
+
+### Slice 6: Student registration cancellation
+
+- [AC-6] Implemented through `DELETE /api/events/:id/registration`. An authenticated participant may cancel only their own registration when at least 24 hours remain before start; the exact 24-hour boundary is included. The single registration row is removed in the same transaction as the checks, immediately freeing capacity. The event and all other registrations are preserved.
+- [AC-31] The session user determines which registration is removed; supplied body/header user identities are ignored. Services require a real actor and never remove another participant's row. Anonymous requests return 401; malformed IDs return 400, missing event/own registration returns 404, and a closed deadline or cancelled event returns 409.
+- [AC-32] Event-list responses include the current user's `can_cancel_registration` flag and cancellation deadline. Cards provide confirmation, Keep my place, loading/error/success states and a deadline explanation. Eligibility is checked again on the server; cancellation survives reload/re-login, and the released place can be registered again.
+
+| Criterion | Test/evidence |
+| --- | --- |
+| AC-31 | `src/services/registrationCancellation.test.js`, `src/routes/registrationCancellation.test.js` |
+| AC-32 | `src/services/registrationCancellation.test.js`, `src/routes/registrationCancellation.test.js`; browser checks in `REGISTRATION-CANCELLATION-UPDATE.md` |
+
+Participant cancellation is closed on organizer-cancelled events so the attendance-preservation behavior of AC-25 remains intact. No new MCP tool, migration, dependency, authentication method or environment setting is introduced. Existing registration creation behavior is unchanged.
+
+### Slice 7: MCP identity and coverage
+
+- [AC-33] A real signed-in web session can create a 15-minute MCP token. Only a SHA-256 hash is stored. Replacement, explicit revocation and web logout invalidate the corresponding session's tokens. Expired/unknown tokens fail closed.
+- [AC-34] The three existing project tools derive the actor from the token and reject a mismatching optional userId. All use the shared services; clean MCP startup runs migrations. The two original lecture tools remain available without project credentials.
+- [AC-35] GET /health returns a minimal 200 JSON readiness response after normal server startup.
+
+| Criterion | Evidence |
+| --- | --- |
+| AC-33 | `src/services/mcpAuthService.test.js`, `src/routes/mcpToken.test.js`, `src/public/app.test.js` |
+| AC-34 | `src/services/mcpAuthService.test.js`, `mcp-server/project.test.js` |
+| AC-35 | `src/routes/mcpToken.test.js` |
+
+`npm run coverage` enforces 100% service lines/functions/branches plus at least 80% lines/functions/branches across src JavaScript, including the actual dashboard module exercised in a minimal DOM test harness. Test files and test bootstrap are excluded. Real browser rendering remains a separate verification. No threshold is lowered. CI uses this command without production credentials.

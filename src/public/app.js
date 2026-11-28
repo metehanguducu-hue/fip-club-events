@@ -9,6 +9,8 @@ let currentUser = null;
 let registering = false;
 let editingEventId = null;
 let loadedEvents = [];
+let recommendationVersion = 0;
+let mcpToken = null;
 
 function showMessage(text, isError = false) {
   byId('notification').textContent = text;
@@ -23,7 +25,10 @@ async function request(url, options = {}) {
 }
 
 function renderAuth(user) {
+  resetRecommendations();
   currentUser = user;
+  clearMcpToken();
+  byId('mcpPanel').hidden = !user;
   byId('authStatus').textContent = user ? `Signed in as ${user.name || user.email}` : 'Not signed in';
   byId('showLoginBtn').hidden = Boolean(user);
   logoutBtn.hidden = !user;
@@ -208,6 +213,7 @@ function escapeHtml(value) {
 }
 
 async function loadEvents() {
+  resetRecommendations();
   eventsContainer.setAttribute('aria-busy', 'true');
   eventsContainer.textContent = 'Loading events...';
   try {
@@ -219,14 +225,28 @@ async function loadEvents() {
       const full = event.registration_count >= event.capacity;
       const registered = event.is_registered === true;
       const cancelled = Boolean(event.cancelled_at);
+      const canCancelRegistration = event.can_cancel_registration === true;
       const canManage = currentUser && event.organizer_id === currentUser.id && !cancelled && new Date(event.date).getTime() > Date.now();
       const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
-      return `<article class="event-card"><div>
+      return `<article class="event-card" id="event-${Number(event.id)}" tabindex="-1"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
         <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
         <p class="event-desc">${escapeHtml(event.description || '')}</p>${cancelled ? '<p class="error">Event cancelled. Registration is closed.</p>' : ''}${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
         <span class="capacity-badge ${full ? 'full' : ''}">Registrations: ${Number(event.registration_count)} / ${Number(event.capacity)} ${full ? '(FULL)' : ''}</span><br>
         <button class="btn-register" data-event-id="${Number(event.id)}" ${cancelled || registered || full ? 'disabled' : ''}>${buttonText}</button>
+        ${registered && !cancelled ? `<div class="registration-actions">
+          <button type="button" data-action="ask-unregister" data-event-id="${Number(event.id)}" ${canCancelRegistration ? '' : 'disabled'}>Cancel my registration</button>
+          <p class="muted">${canCancelRegistration
+            ? `Cancel by ${escapeHtml(formatEventDate(event.registration_cancellation_deadline))} (24 hours before start).`
+            : 'Registration cancellation is closed. You must cancel at least 24 hours before the event starts.'}</p>
+        </div>
+        <div class="registration-confirm" role="group" aria-label="Confirm your registration cancellation" hidden>
+          <p>Cancel your registration for this event? Your place will become available to another student.</p>
+          <div class="manage-actions">
+            <button type="button" class="danger" data-action="confirm-unregister" data-event-id="${Number(event.id)}">Confirm registration cancellation</button>
+            <button type="button" data-action="keep-registration">Keep my place</button>
+          </div>
+        </div>` : ''}
         ${canManage ? `<div class="manage-actions">
           <button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>
           <button type="button" class="danger" data-action="ask-cancel" data-event-id="${Number(event.id)}">Cancel event</button>
@@ -252,12 +272,37 @@ eventsContainer.addEventListener('click', async (event) => {
     const action = actionButton.dataset.action;
     if (action === 'edit') editEvent(eventId);
     if (action === 'ask-cancel') {
+      const registrationConfirm = card.querySelector('.registration-confirm');
+      if (registrationConfirm) registrationConfirm.hidden = true;
       card.querySelector('.cancel-confirm').hidden = false;
       card.querySelector('[data-action="keep-event"]').focus();
     }
     if (action === 'keep-event') {
       card.querySelector('.cancel-confirm').hidden = true;
       card.querySelector('[data-action="ask-cancel"]').focus();
+    }
+    if (action === 'ask-unregister') {
+      const eventConfirm = card.querySelector('.cancel-confirm');
+      if (eventConfirm) eventConfirm.hidden = true;
+      card.querySelector('.registration-confirm').hidden = false;
+      card.querySelector('[data-action="keep-registration"]').focus();
+    }
+    if (action === 'keep-registration') {
+      card.querySelector('.registration-confirm').hidden = true;
+      card.querySelector('[data-action="ask-unregister"]').focus();
+    }
+    if (action === 'confirm-unregister') {
+      card.querySelectorAll('button').forEach(control => { control.disabled = true; });
+      card.setAttribute('aria-busy', 'true');
+      actionButton.textContent = 'Cancelling registration...';
+      try {
+        await request(`/api/events/${eventId}/registration`, { method: 'DELETE' });
+        showMessage('Your registration has been cancelled. Your place is now available.');
+      } catch (error) { showMessage(error.message, true); }
+      finally {
+        await loadEvents();
+        byId(`event-${eventId}`)?.focus();
+      }
     }
     if (action === 'confirm-cancel') {
       const controls = [...card.querySelectorAll('button')];
@@ -289,22 +334,129 @@ eventsContainer.addEventListener('click', async (event) => {
   finally { await loadEvents(); }
 });
 
-byId('recommendBtn').addEventListener('click', async () => {
-  const button = byId('recommendBtn');
+function resetRecommendations() {
+  recommendationVersion += 1;
+  byId('recommendBtn').disabled = false;
+  byId('recommendBtn').textContent = 'Get AI Recommendations';
+  byId('recommendationsResult').setAttribute('aria-busy', 'false');
+  byId('recommendationsResult').textContent = 'Choose your interests and get suggestions.';
+}
+
+function renderRecommendations(data) {
   const result = byId('recommendationsResult');
+  if (!data || !Array.isArray(data.recommendations)) throw new Error('Unexpected recommendations');
+  result.replaceChildren();
+  const message = document.createElement('p');
+  message.className = data.fallback ? 'recommendation-banner' : 'muted';
+  message.textContent = data.fallback
+    ? 'AI recommendations currently unavailable; showing upcoming events instead.'
+    : data.recommendations.length ? 'Campus events selected for your interests.' : '';
+  if (message.textContent) result.appendChild(message);
+  if (!data.recommendations.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No upcoming events with places available. Check back after new events are added.';
+    result.appendChild(empty);
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = 'events-grid';
+  for (const event of data.recommendations) {
+    if (!Number.isSafeInteger(event.id)) continue;
+    const card = document.createElement('article');
+    card.className = 'recommendation-card';
+    const heading = document.createElement('h3');
+    heading.className = 'event-title';
+    heading.textContent = event.title;
+    const meta = document.createElement('p');
+    meta.className = 'event-meta';
+    meta.textContent = `${formatEventDate(event.date)} · ${event.location || 'Campus'}`;
+    const places = document.createElement('p');
+    places.className = 'muted';
+    places.textContent = `${Math.max(0, event.capacity - event.registration_count)} places available`;
+    const reason = document.createElement('p');
+    reason.textContent = `${data.fallback ? '' : 'AI match: '}${event.reason || ''}`;
+    const link = document.createElement('a');
+    link.className = 'event-link';
+    link.href = `#event-${event.id}`;
+    link.textContent = 'View event';
+    card.append(heading, meta, places, reason, link);
+    grid.appendChild(card);
+  }
+  result.appendChild(grid);
+}
+
+byId('recommendationInterests').addEventListener('input', resetRecommendations);
+byId('recommendationsResult').addEventListener('click', event => {
+  const link = event.target.closest('a.event-link');
+  if (link) document.getElementById(link.getAttribute('href').slice(1))?.focus();
+});
+byId('recommendationForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const interests = byId('recommendationInterests').value.split(',').map(value => value.trim()).filter(Boolean);
+  const result = byId('recommendationsResult');
+  if (interests.length > 6 || interests.some(value => value.length > 80)) {
+    result.textContent = 'Use up to six interests, each at most 80 characters.';
+    return;
+  }
+  const version = ++recommendationVersion;
+  const button = byId('recommendBtn');
   button.disabled = true;
-  result.textContent = 'AI is thinking...';
+  button.textContent = 'Finding events...';
+  result.setAttribute('aria-busy', 'true');
+  result.textContent = 'Finding campus events for you...';
   try {
     const data = await request('/api/recommendations', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userContext: { interests: ['Web Development', 'AI'] } })
+      body: JSON.stringify({ userContext: { interests } })
     });
-    result.textContent = data.fallback ? 'AI is unavailable. Showing fallback event suggestions.' : 'AI suggestions (not verified facts):';
-    const details = document.createElement('div');
-    details.style.whiteSpace = 'pre-wrap';
-    details.textContent = (data.raw || JSON.stringify(data.recommendations, null, 2)).replace(/^#{1,6}\s+/gm, '').replace(/\*\*(.*?)\*\*/g, '$1');
-    result.appendChild(details);
-  } catch { result.textContent = 'Could not load AI recommendations. Please try again.'; }
+    if (version === recommendationVersion) renderRecommendations(data);
+  } catch {
+    if (version === recommendationVersion) result.textContent = 'Could not load recommendations. Please try again.';
+  } finally {
+    if (version === recommendationVersion) {
+      button.disabled = false;
+      button.textContent = 'Get AI Recommendations';
+      result.setAttribute('aria-busy', 'false');
+    }
+  }
+});
+
+function clearMcpToken() {
+  mcpToken = null;
+  byId('copyMcpToken').hidden = true;
+  byId('revokeMcpToken').hidden = true;
+  byId('mcpStatus').textContent = '';
+}
+byId('createMcpToken').addEventListener('click', async () => {
+  const button = byId('createMcpToken');
+  const owner = currentUser?.id;
+  button.disabled = true;
+  clearMcpToken();
+  byId('mcpStatus').textContent = 'Creating access token...';
+  try {
+    const data = await request('/auth/mcp-token', { method: 'POST' });
+    if (currentUser?.id !== owner) return;
+    mcpToken = data.token;
+    byId('copyMcpToken').hidden = false;
+    byId('revokeMcpToken').hidden = false;
+    byId('mcpStatus').textContent = `Access expires ${formatEventDate(data.expiresAt)}. Creating another token replaces this one.`;
+  } catch (error) { byId('mcpStatus').textContent = error.message; }
+  finally { button.disabled = false; }
+});
+byId('copyMcpToken').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(mcpToken);
+    byId('mcpStatus').textContent = 'Token copied. Keep it private; it grants access to your account.';
+  } catch { byId('mcpStatus').textContent = 'Clipboard access failed. Allow clipboard access and try again.'; }
+});
+byId('revokeMcpToken').addEventListener('click', async () => {
+  const button = byId('revokeMcpToken');
+  button.disabled = true;
+  try {
+    await request('/auth/mcp-token/revoke', { method: 'POST' });
+    clearMcpToken();
+    byId('mcpStatus').textContent = 'MCP access revoked.';
+  } catch (error) { byId('mcpStatus').textContent = error.message; }
   finally { button.disabled = false; }
 });
 
