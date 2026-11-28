@@ -10,7 +10,7 @@ Repository: https://github.com/metehanguducu-hue/fip-club-events
 
 - Email/password registration and login, bcrypt password hashes, Google OAuth and shared Passport sessions.
 - Event creation with future dates, organizer-only editing/cancellation, capacity validation and preserved registrations when an organizer cancels an event.
-- Registration with duplicate and capacity checks in a transaction; own registration cancellation at least 24 hours before the start, including the exact boundary.
+- Registration only before event start, with duplicate and capacity checks in a transaction; own registration cancellation at least 24 hours before the start, including the exact boundary.
 - Gemini selects from real upcoming active events with places available. Interests are editable; IDs are validated against candidates and refreshed database data. Errors/timeouts use deterministic fallback events.
 - Three authenticated MCP project tools use the same services as HTTP. Session-issued tokens last 15 minutes; replacement, revoke and logout invalidate them.
 - A responsive dashboard with labeled forms and loading, error, empty and success feedback. Updated browser layout/accessibility checks remain listed in docs/UI.md.
@@ -45,7 +45,9 @@ Migrations run at startup. Development seeds legacy demo events only when the ev
 
 On 28 November 2026, the user's Codespace output showed 76 tests passing, zero failures, service lines/branches/functions at 100%, and overall src coverage of 87.37% lines, 85.06% branches and 93.66% functions. The overall measurement includes actual dashboard JavaScript exercised in a minimal DOM harness; it is not a real-browser rendering test. The legacy MCP protocol checker passed 12/12 in the local review, and additional real subprocess tests check project authorization. Provider tests do not call live Google or Gemini.
 
-CI is configured in .github/workflows/ci.yml, but the actual remote run for the final commits has not yet been inspected. A passing local test is not evidence of a completed push or green remote CI.
+Remote CI for commit 244da62 passed all four jobs (test, coverage, MCP and spec), including the Docker build. Run: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46144498470
+
+The subsequent start-time fix has 80 passing local tests; service lines/branches/functions remain 100%, and overall src is 87.51% lines, 85.90% branches and 93.66% functions. Codespaces/browser verification and CI for this new fix remain pending until it is applied and pushed. See REGISTRATION-START-UPDATE.md.
 
 ## Docker
 

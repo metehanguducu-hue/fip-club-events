@@ -225,15 +225,17 @@ async function loadEvents() {
       const full = event.registration_count >= event.capacity;
       const registered = event.is_registered === true;
       const cancelled = Boolean(event.cancelled_at);
+      const startsAt = Date.parse(event.date);
+      const upcoming = Number.isFinite(startsAt) && startsAt > Date.now();
       const canCancelRegistration = event.can_cancel_registration === true;
       const canManage = currentUser && event.organizer_id === currentUser.id && !cancelled && new Date(event.date).getTime() > Date.now();
-      const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
+      const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : !upcoming ? 'Registration closed' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
       return `<article class="event-card" id="event-${Number(event.id)}" tabindex="-1"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
         <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
         <p class="event-desc">${escapeHtml(event.description || '')}</p>${cancelled ? '<p class="error">Event cancelled. Registration is closed.</p>' : ''}${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
         <span class="capacity-badge ${full ? 'full' : ''}">Registrations: ${Number(event.registration_count)} / ${Number(event.capacity)} ${full ? '(FULL)' : ''}</span><br>
-        <button class="btn-register" data-event-id="${Number(event.id)}" ${cancelled || registered || full ? 'disabled' : ''}>${buttonText}</button>
+        <button class="btn-register" data-event-id="${Number(event.id)}" ${cancelled || registered || full || !upcoming ? 'disabled' : ''}>${buttonText}</button>
         ${registered && !cancelled ? `<div class="registration-actions">
           <button type="button" data-action="ask-unregister" data-event-id="${Number(event.id)}" ${canCancelRegistration ? '' : 'disabled'}>Cancel my registration</button>
           <p class="muted">${canCancelRegistration

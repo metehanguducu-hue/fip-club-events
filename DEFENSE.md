@@ -67,9 +67,13 @@ The user ran 76 tests with zero failures and both coverage gates in Codespaces. 
 
 The user's screenshots verify Google sign-in, a real AI matching card, registration/cancellation UI, token issue/expiry and revocation. They also verify Docker build, container startup and /health returning status ok. These observations do not prove an externally hosted deployment, remote CI success, every current mobile layout, or volume persistence across replacement.
 
+The subsequent start-time fix adds service boundary/timezone tests, actual HTTP/MCP rejection checks and dashboard-state coverage. Local results are now 80 tests passing; services 100% lines/branches/functions; overall 87.51/85.90/93.66. The browser closes past/invalid cards on render and the server enforces the rule again on submission. Existing registrations and 24-hour cancellation semantics are preserved.
+
+Remote CI for 244da62 was checked directly: all four jobs passed. The start-time fix is newer and has not been pushed or verified remotely by this update.
+
 ## What is wrong with it
 
-See READINESS.md. The principal declared gaps are university-email enforcement and attendance-history recommendations. Registration creation does not yet reject an already-started event. There is no confirmed final public deployment URL, remote CI has not been reviewed, and the latest full keyboard/mobile check remains open. Search/filtering, membership/broadcasts and attendee management are broader planned features, not claimed implemented here.
+See READINESS.md. The principal declared gaps are university-email enforcement and attendance-history recommendations. New registration is now refused at and after the start time, or when the stored date is invalid; old attendance remains visible. There is no confirmed final public deployment URL, remote CI for 244da62 passed but the later start-time fix still needs its own remote run, and the latest full keyboard/mobile check remains open. Search/filtering, membership/broadcasts and attendee management are broader planned features, not claimed implemented here.
 
 ## The thing in this repository I did not write and cannot explain
 

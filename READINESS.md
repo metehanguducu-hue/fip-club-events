@@ -21,8 +21,8 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 | --- | --- | --- | --- |
 | RD-1 | High requirement gap | SPEC declares university-email authentication; current implementation accepts syntactically valid email and the user's Gmail login works | Confirm the intended institutional domains/policy, then implement with explicit auth approval or record an agreed scope change; never claim it is already enforced |
 | RD-2 | High requirement gap | AC-7 mentions attendance history; recommendations currently use explicit interests only | Complete the history feature if retained as a requirement; first decide which history may be used and what can be sent to the provider. Do not send new personal data without approval |
-| RD-3 | Medium behavior gap | Registration creation checks cancellation/capacity/duplicates but not event start time | Add future-date registration validation with meaningful service/API tests before declaring this fixed |
-| RD-4 | Delivery check | course.json liveUrl is empty; final remote GitHub/CI evidence not inspected | Inspect actual Git status/history and Actions; establish required deployment and record only a verified URL |
+| RD-3 | Implemented locally; delivery check pending | Registration now rejects exact-start, past and unparseable dates in the shared transactional service; old registrations remain | 80 local tests and unchanged coverage gates pass. Apply in Codespaces, check the browser, then run CI for the new commit |
+| RD-4 | Delivery check | course.json liveUrl is empty. Code is pushed and CI for 244da62 passed all four jobs; the newer start-time fix is not pushed yet | Verify the next commit/CI and establish required deployment; record only a verified URL |
 | RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
 | RD-6 | Feature scope | Search/filter controls, attendee list, membership and broadcast features are not implemented although some are mentioned in broad goals/screens | Separate required scope from future work without rewriting requirements just to hide omissions |
 | RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
@@ -36,7 +36,13 @@ The Codespaces 3001 page is a development preview. Successful Docker build and l
 
 1. Apply the documentation update without changing application code, credentials or existing data.
 2. Inspect actual git status, commit history and Actions status; decide the concrete commit contents before any commit/push.
-3. Resolve RD-1/RD-2 scope and implement RD-3 if completing the declared specification.
+3. Resolve RD-1/RD-2 scope; deliver and verify the RD-3 start-time fix.
 4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
 
 Keep this ledger current when evidence arrives. Do not change an open item to done solely because a document exists.
+
+## Evidence after the original handover
+
+- GitHub main for the separate FIP repository reached 244da62; the laboratory repository remained at 6ca5207.
+- CI https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46144498470 completed successfully: tests, coverage, MCP and spec. Logs show 76/76 tests, both coverage gates and 12/12 protocol checks.
+- Subsequent local start-time patch: 80/80 tests; service coverage 100% lines/branches/functions; overall 87.51/85.90/93.66; legacy protocol 12/12. User application and new remote verification remain pending.

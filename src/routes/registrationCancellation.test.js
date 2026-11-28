@@ -84,8 +84,11 @@ test('[AC-6] Late, started, cancelled, invalid and missing-event requests return
   const first = await account('cancel-api-closed@example.com');
   const second = await account('cancel-api-unregistered@example.com');
   for (const hours of [23, 0, -1]) {
-    const id = addEvent(first.user.id, hours);
-    await request(`/api/events/${id}/register`, 'POST', {}, first.cookie);
+    const id = addEvent(first.user.id);
+    assert.equal((await request(`/api/events/${id}/register`, 'POST', {}, first.cookie)).status, 201);
+    // The event becomes started after valid registration; cancellation must still preserve it.
+    db.prepare('UPDATE events SET date = ? WHERE id = ?')
+      .run(new Date(Date.now() + hours * 3600000).toISOString(), id);
     const response = await request(`/api/events/${id}/registration`, 'DELETE', {}, first.cookie);
     assert.equal(response.status, 409);
     assert.ok((await response.json()).error.includes('24 hours'));

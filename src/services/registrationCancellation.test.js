@@ -53,7 +53,7 @@ test('[AC-6] A student can re-register after cancelling, without duplicate rows'
 test('[AC-6] Exactly 24 hours is allowed; one millisecond after the cutoff is refused', () => withDb(({ db, user, addEvent }) => {
   for (const [timeRemaining, allowed] of [[DAY + 1, true], [DAY, true], [DAY - 1, false], [1, false], [0, false], [-1, false]]) {
     const id = addEvent(new Date(NOW + timeRemaining).toISOString());
-    registerUserForEvent(user, id);
+    registerUserForEvent(user, id, NOW - 2 * DAY);
     if (allowed) assert.equal(cancelEventRegistration(user, id, NOW).success, true);
     else assert.throws(() => cancelEventRegistration(user, id, NOW), error => error.status === 409 && error.message.includes('24 hours'));
     assert.equal(db.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = ?').get(id).n, allowed ? 0 : 1);
@@ -99,8 +99,10 @@ test('[AC-6] Cancelled-event attendance remains preserved and malformed dates fa
   db.prepare('UPDATE events SET cancelled_at = ? WHERE id = ?').run(new Date(NOW).toISOString(), cancelled);
   assert.throws(() => cancelEventRegistration(user, cancelled, NOW), error => error.status === 409);
   assert.equal(getEventById(cancelled).registration_count, 1);
-  const invalid = addEvent('not-a-date');
-  registerUserForEvent(user, invalid);
+  const invalid = addEvent();
+  registerUserForEvent(user, invalid, NOW);
+  // Preserve malformed legacy attendance without creating an invalid new registration.
+  db.prepare('UPDATE events SET date = ? WHERE id = ?').run('not-a-date', invalid);
   assert.throws(() => cancelEventRegistration(user, invalid, NOW), error => error.status === 409);
   assert.equal(getEventById(invalid).registration_count, 1);
   for (const id of [cancelled, invalid]) {

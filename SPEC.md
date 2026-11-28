@@ -191,3 +191,14 @@ Participant cancellation is closed on organizer-cancelled events so the attendan
 | AC-35 | `src/routes/mcpToken.test.js` |
 
 `npm run coverage` enforces 100% service lines/functions/branches plus at least 80% lines/functions/branches across src JavaScript, including the actual dashboard module exercised in a minimal DOM test harness. Test files and test bootstrap are excluded. Real browser rendering remains a separate verification. No threshold is lowered. CI uses this command without production credentials.
+
+
+### Slice 8: Registration start cutoff
+
+- [AC-36] New registration is allowed only before a parseable event start timestamp. At the exact start, after start, or with an invalid stored date/clock, the shared service returns HTTP-equivalent 409 and inserts nothing. HTTP uses its server clock; body fields cannot move the cutoff. MCP uses the same service rule. Closed cards disable registration and retain the Registered label for existing attendance; existing attendance rows are never removed by this check.
+
+| Criterion | Evidence |
+| --- | --- |
+| AC-36 | src/services/eventService.test.js, src/routes/events.test.js, mcp-server/project.test.js, src/public/app.test.js |
+
+Local post-fix verification: 80 tests pass, service lines/branches/functions remain 100%, overall src is 87.51/85.90/93.66. Prior remote CI for 244da62 passed; this subsequent patch awaits Codespaces/browser and a new remote run. No university-domain rule, third-party data input, authentication method, migration or existing coverage threshold is changed.

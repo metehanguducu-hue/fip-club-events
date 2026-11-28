@@ -31,7 +31,7 @@ test('[AC-1] [AC-2] [AC-9] [AC-17] Registration uses the session, rejects duplic
   const cookie1 = first.headers.get('set-cookie').split(';')[0];
   const cookie2 = second.headers.get('set-cookie').split(';')[0];
   const event = db.prepare('INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)')
-    .run('API Test Event', '2027-01-01', 1, user1.id);
+    .run('API Test Event', new Date(Date.now() + 7 * 86400000).toISOString(), 1, user1.id);
   const route = `/api/events/${event.lastInsertRowid}/register`;
   for (const [body, headers] of [[{}, {}], [{ demoEmail: user1.email, userId: user1.id }, { 'x-user-id': String(user1.id), 'x-demo-email': user1.email }]]) {
     const response = await post(route, body, null, headers);
@@ -63,7 +63,7 @@ test('[AC-19] Event list returns only the session user registration state, inclu
   const other = await post('/auth/register', { email: 'status-other@example.com', password: 'password123' });
   const otherCookie = other.headers.get('set-cookie').split(';')[0];
   const event = db.prepare('INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)')
-    .run('Status Test Event', '2027-01-02', 1, user.id);
+    .run('Status Test Event', new Date(Date.now() + 7 * 86400000).toISOString(), 1, user.id);
   const eventId = event.lastInsertRowid;
   const listEvent = async (sessionCookie, query = '') => {
     const response = await fetch(`${baseUrl}/api/events${query}`, { headers: sessionCookie ? { Cookie: sessionCookie } : {} });
@@ -181,4 +181,23 @@ test('[AC-25] API cancellation persists and closes registration without deleting
   const data = await recommendations.json();
   assert.equal(data.fallback, true);
   assert.ok(data.recommendations.every(row => !row.cancelled_at));
+});
+
+
+test('[AC-36] HTTP refuses past/invalid event registration even with a forged future clock; valid future registration still works', async () => {
+  const account = await post('/auth/register', { email: 'start-api@example.com', password: 'password123' });
+  assert.equal(account.status, 201);
+  const user = (await account.json()).user;
+  const cookie = account.headers.get('set-cookie').split(';')[0];
+  for (const date of ['2000-01-01T12:00:00Z', 'bad-date']) {
+    const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
+      .run('Closed API event', date, 5, user.id).lastInsertRowid;
+    const response = await post(`/api/events/${id}/register`, { now: 0, date: '2099-01-01T00:00:00Z' }, cookie);
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /Registration is closed/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE event_id=?').get(id).n, 0);
+  }
+  const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
+    .run('Upcoming API event', new Date(Date.now() + 86400000).toISOString(), 5, user.id).lastInsertRowid;
+  assert.equal((await post(`/api/events/${id}/register`, {}, cookie)).status, 201);
 });

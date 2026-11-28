@@ -20,8 +20,8 @@ test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   const user1Id = u1.lastInsertRowid;
   const user2Id = u2.lastInsertRowid;
 
-  const e1 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Small Workshop', '2026-11-01', 1, user1Id);
-  const e2 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Strict Capacity Workshop', '2026-11-02', 1, user1Id);
+  const e1 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Small Workshop', new Date(Date.now() + 7 * 86400000).toISOString(), 1, user1Id);
+  const e2 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Strict Capacity Workshop', new Date(Date.now() + 8 * 86400000).toISOString(), 1, user1Id);
   const event1Id = e1.lastInsertRowid;
   const event2Id = e2.lastInsertRowid;
 
@@ -85,7 +85,7 @@ test('[AC-19] Registration flags are boolean, user-specific and do not change ev
   try {
     const user = db.prepare('INSERT INTO users (email) VALUES (?)').run('status-service@example.com').lastInsertRowid;
     const eventId = db.prepare('INSERT INTO events (title, date, capacity) VALUES (?, ?, ?)')
-      .run('Status Service', '2027-01-03', 2).lastInsertRowid;
+      .run('Status Service', new Date(Date.now() + 7 * 86400000).toISOString(), 2).lastInsertRowid;
     registerUserForEvent(user, eventId);
     const owned = getEventsForUser(user);
     assert.strictEqual(owned.find(event => event.id === eventId).is_registered, true);
@@ -226,4 +226,37 @@ test('[AC-22] [AC-25] Started events cannot be edited or cancelled', () => withC
   assert.throws(() => updateEvent(userId, event.id, { title: 'Too late' }, later), error => error.status === 409);
   assert.throws(() => cancelEvent(userId, event.id, later), error => error.status === 409);
   assert.strictEqual(getEventById(event.id).cancelled_at, null);
+}));
+
+
+test('[AC-36] Registration closes at the exact start; past/invalid dates and bad clocks cannot insert rows', () => withCreationDb((db, userId) => {
+  const now = Date.parse('2030-01-01T12:00:00Z');
+  const snapshot = () => db.prepare('SELECT * FROM registrations ORDER BY id').all();
+  for (const date of [new Date(now - 1).toISOString(), new Date(now).toISOString(), 'invalid', '']) {
+    const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
+      .run('Closed registration', date, 5, userId).lastInsertRowid;
+    const before = snapshot();
+    assert.throws(() => registerUserForEvent(userId, id, now), error => error.status === 409 && error.message.includes('Registration is closed'));
+    assert.deepStrictEqual(snapshot(), before);
+  }
+  const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
+    .run('Last millisecond', new Date(now + 1).toISOString(), 5, userId).lastInsertRowid;
+  for (const clock of [NaN, Infinity, -Infinity, -1]) {
+    assert.throws(() => registerUserForEvent(userId, id, clock), error => error.status === 409);
+    assert.strictEqual(getEventById(id).registration_count, 0);
+  }
+  assert.strictEqual(registerUserForEvent(userId, id, now).success, true);
+  assert.strictEqual(getEventById(id).registration_count, 1);
+}));
+
+test('[AC-36] Registration uses absolute timezone timestamps and preserves existing attendance after start', () => withCreationDb((db, userId) => {
+  const now = Date.parse('2030-01-01T12:00:00Z');
+  const other = db.prepare('INSERT INTO users(email) VALUES(?)').run('start-boundary@example.com').lastInsertRowid;
+  const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
+    .run('Offset boundary', '2030-01-01T14:00:00+02:00', 5, userId).lastInsertRowid;
+  registerUserForEvent(userId, id, now - 1);
+  const existing = db.prepare('SELECT * FROM registrations WHERE event_id=?').all(id);
+  assert.throws(() => registerUserForEvent(other, id, now), error => error.status === 409);
+  assert.deepStrictEqual(db.prepare('SELECT * FROM registrations WHERE event_id=?').all(id), existing);
+  assert.strictEqual(getEventsForUser(userId, now).find(row => row.id === id).is_registered, true);
 }));

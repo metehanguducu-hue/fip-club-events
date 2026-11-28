@@ -58,3 +58,22 @@ test('[AC-18] [AC-28] Actual dashboard module handles sign-in, registration, int
  await fire('createMcpToken');assert.match(by('mcpStatus').textContent,/Offline/);
  fail=false;await fire('logoutBtn');assert.equal(by('authStatus').textContent,'Not signed in');assert.equal(by('mcpPanel').hidden,true);
 });
+
+
+test('[AC-36] Dashboard closes past, exact-start and malformed dates while preserving Registered and future actions', async () => {
+ const now=Date.parse('2030-01-01T12:00:00Z');
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
+ const dates=[new Date(now-1).toISOString(),new Date(now).toISOString(),'invalid',new Date(now+1).toISOString(),new Date(now-1).toISOString()];
+ const events=dates.map((date,index)=>({id:index+1,title:'Event '+index,date,capacity:5,registration_count:index===4?1:0,is_registered:index===4,organizer_id:2}));
+ const context=vm.createContext({document:{getElementById:id=>elements.get(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},
+  navigator:{clipboard:{}},fetch:async url=>({ok:true,json:async()=>url==='/auth/me'?{user:{id:1,name:'Student'}}:events}),
+  Date:class extends Date {static now(){return now;}},TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file,lineOffset:0}).runInContext(context);
+ const cards=elements.get('eventsContainer').innerHTML;
+ const button=id=>cards.match(new RegExp('<button class="btn-register" data-event-id="'+id+'"[^>]*>[^<]*<\\/button>'))?.[0];
+ for(const id of [1,2,3]){assert.match(button(id),/disabled/);assert.match(button(id),/Registration closed/);}
+ assert.doesNotMatch(button(4),/disabled/);assert.match(button(4),/>Register</);
+ assert.match(button(5),/disabled/);assert.match(button(5),/>Registered</);
+});

@@ -19,6 +19,10 @@ test('[AC-34] Real MCP process rejects missing/expired/revoked and forged identi
    for(const supplied of [undefined,expired,revoked])assert.equal((await tool(name,{userId:1,eventId:event,token:supplied})).result.isError,true);
    assert.equal((await tool(name,{userId:2,eventId:event,token})).result.isError,true);
   }
+  const closed=db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('MCP past','2000-01-01T00:00:00Z',5).lastInsertRowid;
+  const refused=(await tool('register_event',{eventId:closed,token,now:0})).result;
+  assert.equal(refused.isError,true);assert.match(refused.content[0].text,/Registration is closed/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM registrations WHERE event_id=?').get(closed).n,0);
   const result=(await tool('register_event',{eventId:event,token})).result;assert.equal(result.isError,undefined);
   assert.equal(JSON.parse(result.content[0].text).success,true);
   assert.equal((await tool('register_event',{eventId:event,token})).result.isError,true);

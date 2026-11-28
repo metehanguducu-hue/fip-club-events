@@ -110,12 +110,17 @@ export function getEventById(eventId) {
   return findEvent(eventId);
 }
 
-export function registerUserForEvent(userId, eventId) {
+export function registerUserForEvent(userId, eventId, now = Date.now()) {
   return withEventTransaction(() => {
     const event = findEvent(eventId);
     if (!event) throw eventError('Event not found', 404);
     if (!findSafeUserById(userId)) throw eventError('User not found', 404);
     if (event.cancelled_at) throw eventError('This event is cancelled', 409);
+    const startsAt = Date.parse(event.date);
+    // A button's state cannot enforce the cutoff: check the server clock in this transaction.
+    if (!Number.isFinite(startsAt) || !Number.isFinite(now) || now < 0 || startsAt <= now) {
+      throw eventError('Registration is closed: this event has started or its date is invalid', 409);
+    }
     if (hasRegistration(userId, eventId)) throw eventError('Already registered for this event', 409);
     if (event.registration_count >= event.capacity) throw eventError('This event is full', 409);
     return { success: true, registrationId: insertRegistration(userId, eventId) };

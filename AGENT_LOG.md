@@ -60,3 +60,12 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - No code, auth rules, secrets, database, dependencies, coverage thresholds or CI were changed by this documentation update. There was no commit, push, external deployment or invented peer review.
 - Checks: documentation paths/endpoints were compared to the current source; guarded installer preflight, backups and repeat-run behavior were checked. The existing 76-test/coverage output remains the last behavior evidence; no unnecessary behavior rerun is claimed for text-only changes.
 - Pending: institutional-email/history scope, past-event registration, current full browser checks, remote Git/CI, publication if required and personal defence rehearsal. See READINESS.md.
+
+## 2026-11-28 - Remote CI checkpoint and registration start cutoff
+
+- Verified the user's push of 244da62 to the separate FIP repository. Its CI completed successfully: test, coverage, MCP and spec jobs; logs confirm 76 tests, coverage gates and 12/12 MCP conformance. The lab main remained at 6ca5207.
+- Next defect: new registration could still be created for an already-started event. Added failing exact-start/past/invalid-date/timezone service and actual HTTP tests first; the pre-fix AC-36 run failed as expected.
+- Fix: shared registration service checks start time inside its transaction; MCP dispatch forwards its service clock; HTTP still takes time from the server. The dashboard disables closed event registration while preserving existing Registered state.
+- Fixture corrections: duplicate/capacity success cases now use future dates. Cancellation tests construct attendance before start and then move the event into its started/invalid legacy state; their cancellation assertions are retained. No test was removed or weakened and no threshold was lowered.
+- Local verification: 80 tests pass; service lines/branches/functions 100%; overall src lines 87.51%, branches 85.90%, functions 93.66%; legacy protocol checker 12/12. No live provider call, real database/secret edit, migration, dependency, auth change, CI edit, commit or push is part of this patch.
+- Pending: user applies the guarded package, browser check and next CI run; university-domain/history decisions remain open.

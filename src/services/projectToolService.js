@@ -9,7 +9,7 @@ export async function callProjectTool(name, args = {}, now = Date.now()) {
   if (name === 'list_club_events') return getEventsForUser(user.id, now).filter(event => !event.cancelled_at && Date.parse(event.date) > now);
   if (name === 'register_event') {
     if (!Number.isSafeInteger(args.eventId) || args.eventId < 1) throw Object.assign(new Error('Invalid event ID'), { status: 400 });
-    return registerUserForEvent(user.id, args.eventId);
+    return registerUserForEvent(user.id, args.eventId, now);
   }
   if (name === 'recommend_events') return getRecommendations(args.userContext ?? {});
   throw Object.assign(new Error('Unknown project tool'), { status: 400 });
