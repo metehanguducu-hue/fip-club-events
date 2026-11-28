@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
@@ -11,6 +12,7 @@ test('[AC-33] HTTP mint/revoke requires a real session; logout revokes the issue
  assert.equal((await post('/auth/mcp-token/revoke')).status,401);
  const registered=await post('/auth/register',null,{email:'mcp-web@example.com',password:'password123'});
  const user=(await registered.json()).user;const cookie=registered.headers.get('set-cookie').split(';')[0];
+ verifiedUniversityFixture(db,user.id);
  const response=await post('/auth/mcp-token',cookie,{userId:999});assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
  const data=await response.json();assert.equal(authenticateMcpToken(data.token).id,user.id);
  await post('/auth/mcp-token/revoke',cookie);assert.throws(()=>authenticateMcpToken(data.token),{status:401});

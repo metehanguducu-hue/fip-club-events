@@ -1,3 +1,4 @@
+import { requireUniversityVerification } from './universityService.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { findUserById } from './authService.js';
 import { saveSessionToken, findActiveToken, revokeSessionTokens } from '../db/toolTokenRepository.js';
@@ -15,6 +16,7 @@ export function issueMcpToken(userId, sessionId, now = Date.now()) {
   validateClock(now);
   validateSession(sessionId);
   if (!Number.isSafeInteger(userId) || userId < 1 || !findUserById(userId)) throw failure('Sign in to manage MCP access', 401);
+  requireUniversityVerification(userId);
   const token = `mcp_${randomBytes(32).toString('base64url')}`;
   const expiresAt = now + TTL;
   saveSessionToken(hash(token), userId, sessionId, expiresAt, now);
@@ -27,6 +29,7 @@ export function authenticateMcpToken(token, now = Date.now()) {
   if (!row) throw failure('MCP token is expired, revoked or invalid', 401);
   const user = findUserById(row.user_id);
   if (!user) throw failure('MCP account is unavailable', 401);
+  requireUniversityVerification(user.id);
   return user;
 }
 export function revokeMcpSession(sessionId, now = Date.now()) {

@@ -1,9 +1,11 @@
+import { verifiedUniversityFixture } from '../src/test/university-fixture.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {runMigrations,getDb} from '../src/db/db.js';import {issueMcpToken,revokeMcpSession} from '../src/services/toolAuthService.js';
 test('[AC-34] Real MCP process rejects missing/expired/revoked and forged identities while allowing its token owner',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mcp-process-'));process.env.DB_PATH=join(dir,'db.sqlite');runMigrations();const db=getDb();
  const event=db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('MCP test','2030-12-10T12:00:00Z',1).lastInsertRowid;
+ verifiedUniversityFixture(db,1);
  const token=issueMcpToken(1,'process-session').token;
  const expired=issueMcpToken(1,'expired-session',Date.now()-16*60000).token;
  const revoked=issueMcpToken(1,'revoked-session').token;revokeMcpSession('revoked-session');

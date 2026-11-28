@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test,{after} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {GoogleGenAI} from '@google/genai';
@@ -16,6 +17,7 @@ test('[AC-5] [AC-16] Google names default safely and a concurrent insert keeps t
 });
 test('[AC-6] A guarded delete which changes no row is rejected without falsely claiming success',()=>{
  const event=db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('Protected','2030-12-10T12:00:00Z',5).lastInsertRowid;
+ verifiedUniversityFixture(db,1);
  registerUserForEvent(1,event);
  db.exec('CREATE TRIGGER protect_registration BEFORE DELETE ON registrations BEGIN SELECT RAISE(IGNORE); END;');
  assert.throws(()=>cancelEventRegistration(1,event),{status:409});

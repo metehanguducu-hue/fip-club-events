@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { callProjectTool } from './projectToolService.js';
 const directory=mkdtempSync(join(tmpdir(),'mcp-service-'));
 process.env.DB_PATH=join(directory,'test.sqlite'); runMigrations(); const db=getDb();
 const user=db.prepare('SELECT id FROM users LIMIT 1').get().id;
+verifiedUniversityFixture(db,user);
 after(()=>{db.close();rmSync(directory,{recursive:true,force:true});});
 
 test('[AC-33] Tokens are hashed, user-bound, expire at 15 minutes and are revoked or replaced per session',()=>{
@@ -41,6 +43,7 @@ test('[AC-33] Invalid token inputs, unknown users/sessions and clocks fail close
 });
 test('[AC-33] A token cannot authorize a missing account even in an inconsistent legacy database',()=>{
  const orphan=db.prepare('INSERT INTO users(email) VALUES (?)').run('orphan@example.com').lastInsertRowid;
+ verifiedUniversityFixture(db,orphan);
  const token=issueMcpToken(orphan,'orphan-session');
  db.exec('PRAGMA foreign_keys=OFF');db.prepare('DELETE FROM users WHERE id=?').run(orphan);db.exec('PRAGMA foreign_keys=ON');
  assert.throws(()=>authenticateMcpToken(token.token),{status:401});

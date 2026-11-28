@@ -5,8 +5,9 @@ import passport from 'passport';
 import eventRouter from './routes/events.js';
 import authRouter from './routes/auth.js';
 import path from 'node:path';
+import { createUniversityRouter } from './routes/university.js';
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
 
   app.set('trust proxy', 1);
@@ -31,6 +32,7 @@ export function createApp() {
 
   app.use(express.static(path.join(process.cwd(), 'src', 'public')));
 
+  app.use('/auth/university', createUniversityRouter(options.sendVerificationEmail));
   app.use('/auth', authRouter);
   app.use('/api', eventRouter);
 

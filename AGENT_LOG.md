@@ -69,3 +69,9 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Fixture corrections: duplicate/capacity success cases now use future dates. Cancellation tests construct attendance before start and then move the event into its started/invalid legacy state; their cancellation assertions are retained. No test was removed or weakened and no threshold was lowered.
 - Local verification: 80 tests pass; service lines/branches/functions 100%; overall src lines 87.51%, branches 85.90%, functions 93.66%; legacy protocol checker 12/12. No live provider call, real database/secret edit, migration, dependency, auth change, CI edit, commit or push is part of this patch.
 - Pending: user applies the guarded package, browser check and next CI run; university-domain/history decisions remain open.
+
+## 2026-11-28 — university mailbox proof
+
+User approved keeping Gmail sign-in while verifying @tu-sofia.bg eligibility and separately approved adding Nodemailer. Added migration 004, hashed account-bound expiring codes, persistent request/attempt limits, private SMTP integration, JSON-only session endpoints and a dashboard verification panel. Student create/edit/register and MCP access use shared verification checks. Legacy cancellations/data are preserved. No existing migration was rewritten; no real private .env or database was read/changed here, no real mail sent, no push made. New tests cover verification success/failures, service/API gates, fake Gmail transport and actual dashboard module. Real Codespaces SMTP delivery, browser confirmation and remote CI for this patch remain pending.
+
+University patch local evidence: 92/92 tests; services 100/100/100; overall 90.05/88.92/94.58; protocol 12/12. Actual SMTP/inbox and remote CI still pending.

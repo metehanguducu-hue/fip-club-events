@@ -64,7 +64,7 @@
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=start1" type="module"></script>
+  <script src="/app.js?v=university1" type="module"></script>
 </head>
 <body>
   <header>
@@ -107,6 +107,29 @@
           <button id="googleLoginBtn" type="button">Sign in with Google</button>
         </div>
       </div>
+    </section>
+    <section id="universityPanel" class="panel" aria-labelledby="universityHeading" hidden>
+      <h2 id="universityHeading">University email verification</h2>
+      <p id="universityStatus" role="status" aria-live="polite">Checking university verification...</p>
+      <div id="universityForms">
+        <p class="muted">Keep your current sign-in account. Verify your own @tu-sofia.bg address once to create events, register, and use MCP tools.</p>
+        <form id="universityEmailForm">
+          <div>
+            <label for="universityEmail">University email address</label>
+            <input id="universityEmail" type="email" autocomplete="email" maxlength="254" placeholder="student@tu-sofia.bg" required>
+          </div>
+          <button id="sendUniversityCode" type="submit">Send verification code</button>
+        </form>
+        <form id="universityCodeForm">
+          <div>
+            <label for="universityCode">Eight-digit code</label>
+            <input id="universityCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" minlength="8" maxlength="8" aria-describedby="universityCodeHelp" required>
+            <p id="universityCodeHelp" class="muted">Use the code sent to your university inbox. It expires in 10 minutes. This is separate from your Google Authenticator code.</p>
+          </div>
+          <button id="confirmUniversityCode" type="submit">Verify university email</button>
+        </form>
+      </div>
+      <p id="universityMessage" class="form-message" role="alert" aria-atomic="true"></p>
     </section>
     <details id="createEventPanel" class="panel" hidden>
       <summary id="eventFormHeading">Create an event</summary>

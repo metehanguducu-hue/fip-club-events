@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,9 +18,11 @@ after(async () => {
   db.close(); rmSync(directory, { recursive: true, force: true });
 });
 async function post(route, body, cookie, headers = {}) {
-  return fetch(`${baseUrl}${route}`, { method: 'POST', headers: {
+  const response = await fetch(`${baseUrl}${route}`, { method: 'POST', headers: {
     'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...headers
   }, body: JSON.stringify(body || {}) });
+  if (route === '/auth/register' && response.ok) verifiedUniversityFixture(db, (await response.clone().json()).user.id);
+  return response;
 }
 
 test('[AC-1] [AC-2] [AC-9] [AC-17] Registration uses the session, rejects duplicates, and enforces capacity', async () => {

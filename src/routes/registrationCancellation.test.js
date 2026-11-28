@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -23,7 +24,8 @@ async function request(route, method, body, cookie, headers = {}) {
 async function account(email) {
   const response = await request('/auth/register', 'POST', { email, password: 'password123' });
   assert.equal(response.status, 201);
-  return { user: (await response.json()).user, cookie: response.headers.get('set-cookie').split(';')[0] };
+  const user = (await response.json()).user; verifiedUniversityFixture(db, user.id);
+  return { user, cookie: response.headers.get('set-cookie').split(';')[0] };
 }
 const addEvent = (owner, remainingHours = 48, capacity = 2) =>
   db.prepare('INSERT INTO events (title, date, location, capacity, organizer_id) VALUES (?, ?, ?, ?, ?)')

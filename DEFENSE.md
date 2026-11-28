@@ -73,8 +73,14 @@ Remote CI for 244da62 was checked directly: all four jobs passed. The start-time
 
 ## What is wrong with it
 
-See READINESS.md. The principal declared gaps are university-email enforcement and attendance-history recommendations. New registration is now refused at and after the start time, or when the stored date is invalid; old attendance remains visible. There is no confirmed final public deployment URL, remote CI for 244da62 passed but the later start-time fix still needs its own remote run, and the latest full keyboard/mobile check remains open. Search/filtering, membership/broadcasts and attendee management are broader planned features, not claimed implemented here.
+See READINESS.md. University-email verification now has service/API/DOM tests in the pending patch, with real inbox delivery still to verify. Attendance-history recommendations remain a declared gap. New registration is now refused at and after the start time, or when the stored date is invalid; old attendance remains visible. There is no confirmed final public deployment URL, remote CI for f310e54 passed all four jobs; the university patch still needs its own remote run, and the latest full keyboard/mobile check remains open. Search/filtering, membership/broadcasts and attendee management are broader planned features, not claimed implemented here.
 
 ## The thing in this repository I did not write and cannot explain
 
 I used assistant help to implement and review parts of this project. This review has not assessed my personal understanding. Before the defence I need to explain BEGIN IMMEDIATE, the bcrypt-versus-token-hash distinction, Passport sessions, time boundaries and the model response validation without reading this paragraph. Any point I cannot explain should be practised or stated honestly; an automatically generated claim of mastery would be misleading.
+
+### University identity and personal Gmail
+
+The login account identifies the person; a separate university-mailbox challenge establishes student eligibility. A verified Gmail address is not evidence of university membership. The eight-digit code is random, account-bound, expires in ten minutes, locks after five wrong guesses, and is stored only as an HMAC hash. A newer request invalidates the old code. Delivery must complete before a code can be used. Rate limits live in SQLite, not only in a browser/session. The unique university-address constraint prevents two accounts from claiming the same address. Eligibility is queried in shared services, so a forged body flag or direct MCP call cannot bypass it. Existing cancellations remain available rather than trapping legacy registrations while the owner verifies.
+
+I should demonstrate an actual received verification email, an unverified account receiving 403 on a new registration, and the same account succeeding after code confirmation. Offline test success does not establish real SMTP delivery.

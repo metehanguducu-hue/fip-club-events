@@ -6,8 +6,8 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | Area | Evidence | Boundary |
 | --- | --- | --- |
-| Automated behavior | User's Codespaces output: 76 tests, 76 pass, zero fail | Provider tests are offline; personal understanding is separate |
-| Coverage | Services 100% lines/branches/functions; overall 87.37/85.06/93.66 | Dashboard uses a DOM harness, not a rendered browser |
+| Automated behavior | Latest pushed start-time fix: 80 tests pass in Codespaces and remote CI; university update tested locally separately | Provider tests are offline; personal understanding is separate |
+| Coverage | Services 100% lines/branches/functions; pushed start-time fix overall 87.51/85.90/93.66 | Dashboard uses a DOM harness, not a rendered browser |
 | MCP | Local legacy checker 12/12 plus real project subprocess tests; user token issue/revoke screenshots | Legacy checker alone is insufficient evidence of authorization |
 | Google sign-in | User signed out and signed in successfully | Credentials remain private; production redirect URL still depends on deployment |
 | Grounded AI | User screenshot of a real eligible campus-event match/reason | Attendance history is not implemented |
@@ -19,10 +19,10 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | ID | Priority | Finding | Next action |
 | --- | --- | --- | --- |
-| RD-1 | High requirement gap | SPEC declares university-email authentication; current implementation accepts syntactically valid email and the user's Gmail login works | Confirm the intended institutional domains/policy, then implement with explicit auth approval or record an agreed scope change; never claim it is already enforced |
+| RD-1 | Implemented locally; real delivery pending | User approved preserving Gmail sign-in and proving a @tu-sofia.bg address by emailed code. Shared services now gate student privileges; existing users/attendance are preserved | Apply the guarded patch, configure the private Gmail sender, receive/confirm a real code, and verify the new commit in CI before closing this item |
 | RD-2 | High requirement gap | AC-7 mentions attendance history; recommendations currently use explicit interests only | Complete the history feature if retained as a requirement; first decide which history may be used and what can be sent to the provider. Do not send new personal data without approval |
-| RD-3 | Implemented locally; delivery check pending | Registration now rejects exact-start, past and unparseable dates in the shared transactional service; old registrations remain | 80 local tests and unchanged coverage gates pass. Apply in Codespaces, check the browser, then run CI for the new commit |
-| RD-4 | Delivery check | course.json liveUrl is empty. Code is pushed and CI for 244da62 passed all four jobs; the newer start-time fix is not pushed yet | Verify the next commit/CI and establish required deployment; record only a verified URL |
+| RD-3 | Verified | Registration rejects exact-start, past and unparseable dates in the shared service; old registrations remain | User browser screenshot and CI for f310e54 verified |
+| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached f310e54 and all four CI jobs passed | Verify CI after the university patch and establish required deployment; record only a verified URL |
 | RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
 | RD-6 | Feature scope | Search/filter controls, attendee list, membership and broadcast features are not implemented although some are mentioned in broad goals/screens | Separate required scope from future work without rewriting requirements just to hide omissions |
 | RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
@@ -34,9 +34,9 @@ The Codespaces 3001 page is a development preview. Successful Docker build and l
 
 ## Next verification sequence
 
-1. Apply the documentation update without changing application code, credentials or existing data.
-2. Inspect actual git status, commit history and Actions status; decide the concrete commit contents before any commit/push.
-3. Resolve RD-1/RD-2 scope; deliver and verify the RD-3 start-time fix.
+1. Apply/test the university verification update; configure its sender privately and verify actual inbox delivery.
+2. Inspect the exact source diff and run CI for the new commit.
+3. Resolve RD-2 attendance-history scope without sending new personal data without approval.
 4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
 
 Keep this ledger current when evidence arrives. Do not change an open item to done solely because a document exists.
@@ -45,4 +45,11 @@ Keep this ledger current when evidence arrives. Do not change an open item to do
 
 - GitHub main for the separate FIP repository reached 244da62; the laboratory repository remained at 6ca5207.
 - CI https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46144498470 completed successfully: tests, coverage, MCP and spec. Logs show 76/76 tests, both coverage gates and 12/12 protocol checks.
-- Subsequent local start-time patch: 80/80 tests; service coverage 100% lines/branches/functions; overall 87.51/85.90/93.66; legacy protocol 12/12. User application and new remote verification remain pending.
+- Subsequent local start-time patch: 80/80 tests; service coverage 100% lines/branches/functions; overall 87.51/85.90/93.66; legacy protocol 12/12. User application and browser behavior were subsequently verified; CI for f310e54 passed all four jobs.
+
+- Verified remote start-time CI: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46145963363 . Lab repository remains separate.
+- University verification patch: local service/API/DOM/SMTP-adapter tests use fake delivery, not real Gmail credentials; final real inbox and remote CI checks remain open.
+
+University patch local evidence: 92/92 tests; services 100/100/100; overall 90.05/88.92/94.58; protocol 12/12. Actual SMTP/inbox and remote CI still pending.
+
+Local extracted-source structural audit: Exercise 2 passed 32/32. The complete laboratory structural suite is not claimed passed: this extraction has no Git history; Exercise 4 still requires live-deployment/readiness/browser evidence, and Exercise 5 expects an actual partner review. Those records must not be fabricated.

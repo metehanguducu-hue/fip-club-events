@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -16,6 +17,7 @@ function withDb(run) {
   const user = db.prepare('INSERT INTO users (email) VALUES (?)').run('cancel-student@example.com').lastInsertRowid;
   const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('cancel-other@example.com').lastInsertRowid;
   const third = db.prepare('INSERT INTO users (email) VALUES (?)').run('cancel-third@example.com').lastInsertRowid;
+  for (const id of [user, other, third]) verifiedUniversityFixture(db, id);
   const addEvent = (date = new Date(NOW + 2 * DAY).toISOString(), capacity = 2) =>
     db.prepare('INSERT INTO events (title, date, location, capacity, organizer_id) VALUES (?, ?, ?, ?, ?)')
       .run('Cancellation test workshop', date, 'Lab 302', capacity, other).lastInsertRowid;

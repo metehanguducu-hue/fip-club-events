@@ -22,7 +22,8 @@ test('[AC-18] [AC-28] Actual dashboard module handles sign-in, registration, int
  const fetch=async(url,options={})=>{
   if(fail)throw new Error('Offline');requestBody=options.body?JSON.parse(options.body):{};
   let data={};
-  if(url==='/auth/me')data={user:current};
+  if(url==='/auth/university')data={verified:true,email:'student@tu-sofia.bg'};
+  else if(url==='/auth/me')data={user:current};
   else if(url==='/auth/login'||url==='/auth/register'){current={id:1,name:'Student'};data={user:current};}
   else if(url==='/auth/logout')current=null;
   else if(url==='/api/events')data=[{...event,is_registered:registered,registration_count:registered?1:0}];
@@ -67,7 +68,7 @@ test('[AC-36] Dashboard closes past, exact-start and malformed dates while prese
  const dates=[new Date(now-1).toISOString(),new Date(now).toISOString(),'invalid',new Date(now+1).toISOString(),new Date(now-1).toISOString()];
  const events=dates.map((date,index)=>({id:index+1,title:'Event '+index,date,capacity:5,registration_count:index===4?1:0,is_registered:index===4,organizer_id:2}));
  const context=vm.createContext({document:{getElementById:id=>elements.get(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},
-  navigator:{clipboard:{}},fetch:async url=>({ok:true,json:async()=>url==='/auth/me'?{user:{id:1,name:'Student'}}:events}),
+  navigator:{clipboard:{}},fetch:async url=>({ok:true,json:async()=>url==='/auth/me'?{user:{id:1,name:'Student'}}:url==='/auth/university'?{verified:true,email:'student@tu-sofia.bg'}:events}),
   Date:class extends Date {static now(){return now;}},TextEncoder,URLSearchParams,Intl});
  const file=fileURLToPath(new URL('./app.js',import.meta.url));
  await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file,lineOffset:0}).runInContext(context);
@@ -76,4 +77,44 @@ test('[AC-36] Dashboard closes past, exact-start and malformed dates while prese
  for(const id of [1,2,3]){assert.match(button(id),/disabled/);assert.match(button(id),/Registration closed/);}
  assert.doesNotMatch(button(4),/disabled/);assert.match(button(4),/>Register</);
  assert.match(button(5),/disabled/);assert.match(button(5),/>Registered</);
+});
+
+test('[AC-37] Dashboard shows verification, handles mail/code errors and unlocks student actions only after server confirmation',async()=>{
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ for(const id of ['universityEmail','universityCode'])assert.match(html,new RegExp('label for="'+id+'"'));
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ let verified=false, failStatus=false,failSend=false,failConfirm=false;const calls=[];
+ const events=[{id:1,title:'Available event',description:'',location:'Campus',date:'2030-12-10T12:00:00Z',capacity:5,registration_count:0,organizer_id:1}];
+ const fetch=async(url,options={})=>{
+  calls.push([url,options]);let data={};let ok=true;
+  if(url==='/auth/me')data={user:{id:1,name:'Student'}};
+  else if(url==='/auth/university'){if(failStatus)throw new Error('Offline');data={verified,email:verified?'student@tu-sofia.bg':null};}
+  else if(url==='/api/events')data=events;
+  else if(url==='/auth/university/request'){ok=!failSend;data=ok?{sent:true}:{error:'Please wait one minute'};}
+  else if(url==='/auth/university/confirm'){ok=!failConfirm;if(ok)verified=true;data=ok?{verified:true,email:'student@tu-sofia.bg'}:{error:'Code is incorrect or expired'};}
+  return{ok,json:async()=>data};
+ };
+ const context=vm.createContext({document:{getElementById:id=>by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const fire=async(id,type='click',extra={})=>by(id).listeners.get(type)({preventDefault(){},...extra});
+ assert.equal(by('universityPanel').hidden,false);assert.equal(by('createEventPanel').hidden,true);assert.equal(by('mcpPanel').hidden,true);
+ assert.match(by('eventsContainer').innerHTML,/Verify university email/);assert.doesNotMatch(by('eventsContainer').innerHTML,/data-action="edit"/);
+ assert.match(by('eventsContainer').innerHTML,/data-action="ask-cancel"/,'Existing organizer can cancel while awaiting verification');
+ const button={disabled:false,dataset:{eventId:'1'}};
+ await fire('eventsContainer','click',{target:{closest:selector=>selector.startsWith('.btn-register')?button:null}});
+ assert.equal(by('universityEmail').focused,true);assert.equal(calls.some(([url])=>url.endsWith('/register')),false);
+ by('universityEmail').value='student@tu-sofia.bg';failSend=true;await fire('universityEmailForm','submit');assert.match(by('universityMessage').textContent,/wait one minute/);
+ failSend=false;await fire('universityEmailForm','submit');assert.match(by('universityMessage').textContent,/Code sent/);assert.equal(by('universityCode').focused,true);
+ const request=calls.findLast(([url])=>url==='/auth/university/request');assert.deepEqual(JSON.parse(request[1].body),{email:'student@tu-sofia.bg'});
+ by('universityCode').value='12345678';failConfirm=true;await fire('universityCodeForm','submit');assert.match(by('universityMessage').textContent,/incorrect/);assert.equal(by('createEventPanel').hidden,true);
+ failConfirm=false;await fire('universityCodeForm','submit');assert.equal(by('universityCode').value,'');assert.match(by('universityStatus').textContent,/Verified university address/);
+ assert.equal(by('universityForms').hidden,true);assert.equal(by('mcpPanel').hidden,false);assert.equal(by('createEventPanel').hidden,false);assert.match(by('eventsContainer').innerHTML,/>Register</);
+ assert.equal(by('confirmUniversityCode').disabled,false);assert.equal(by('universityCodeForm').attributes['aria-busy'],'false');
+ await fire('logoutBtn');assert.equal(by('universityPanel').hidden,true);assert.equal(by('mcpPanel').hidden,true);
+ // A failed verification lookup preserves sign-in but never enables gated features.
+ failStatus=true;by('email').value='student@gmail.com';by('password').value='password123';
+ // login fetch response must include the account just like the real endpoint.
+ const original=context.fetch;context.fetch=async(url,options)=>url==='/auth/login'?{ok:true,json:async()=>({user:{id:1,name:'Student'}})}:original(url,options);
+ await fire('authForm','submit');assert.match(by('authStatus').textContent,/Signed in/);assert.match(by('universityStatus').textContent,/Could not check/);assert.equal(by('createEventPanel').hidden,true);
 });

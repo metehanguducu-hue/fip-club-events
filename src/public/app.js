@@ -6,6 +6,7 @@ const authMessage = byId('authMessage');
 const eventsContainer = byId('eventsContainer');
 const logoutBtn = byId('logoutBtn');
 let currentUser = null;
+let universityVerified = false;
 let registering = false;
 let editingEventId = null;
 let loadedEvents = [];
@@ -27,13 +28,20 @@ async function request(url, options = {}) {
 function renderAuth(user) {
   resetRecommendations();
   currentUser = user;
+  universityVerified = false;
+  byId('universityPanel').hidden = !user;
+  byId('universityForms').hidden = false;
+  byId('universityStatus').textContent = 'Checking university verification...';
+  byId('universityMessage').textContent = '';
+  byId('universityEmail').value = '';
+  byId('universityCode').value = '';
   clearMcpToken();
-  byId('mcpPanel').hidden = !user;
+  byId('mcpPanel').hidden = true;
   byId('authStatus').textContent = user ? `Signed in as ${user.name || user.email}` : 'Not signed in';
   byId('showLoginBtn').hidden = Boolean(user);
   logoutBtn.hidden = !user;
   authPanel.hidden = Boolean(user);
-  byId('createEventPanel').hidden = !user;
+  byId('createEventPanel').hidden = true;
   if (!user) {
     byId('createEventPanel').open = false;
     resetEventEditor();
@@ -45,10 +53,63 @@ async function checkAuth() {
   try {
     const data = await request('/auth/me');
     renderAuth(data.user);
+    await refreshUniversityStatus();
   } catch {
     renderAuth(null);
     byId('authStatus').textContent = 'Could not check sign-in. Try again.';
   }
+}
+
+async function refreshUniversityStatus() {
+  if (!currentUser) return;
+  const owner = currentUser.id;
+  try {
+    const data = await request('/auth/university');
+    if (currentUser?.id !== owner) return;
+    universityVerified = data.verified === true;
+    byId('universityStatus').textContent = universityVerified ? `Verified university address: ${data.email}` : 'Verify your university email to unlock student features.';
+    byId('universityForms').hidden = universityVerified;
+    byId('createEventPanel').hidden = !universityVerified;
+    byId('mcpPanel').hidden = !universityVerified;
+  } catch {
+    if (currentUser?.id === owner) byId('universityStatus').textContent = 'Could not check university verification. Refresh to try again.';
+  }
+}
+for (const [formId, buttonId, endpoint, fieldId, key] of [
+  ['universityEmailForm', 'sendUniversityCode', 'request', 'universityEmail', 'email'],
+  ['universityCodeForm', 'confirmUniversityCode', 'confirm', 'universityCode', 'code']
+]) {
+  byId(formId).addEventListener('submit', async event => {
+    event.preventDefault();
+    const owner = currentUser?.id;
+    const button = byId(buttonId);
+    button.disabled = true;
+    byId(formId).setAttribute('aria-busy', 'true');
+    const message = byId('universityMessage');
+    message.className = 'form-message';
+    message.textContent = endpoint === 'request' ? 'Sending code...' : 'Checking code...';
+    try {
+      await request(`/auth/university/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: byId(fieldId).value.trim() }) });
+      if (currentUser?.id !== owner) return;
+      message.className = 'form-message success';
+      if (endpoint === 'request') {
+        message.textContent = 'Code sent. Check your university inbox and spam folder. Wait at least one minute before requesting another.';
+        byId('universityCode').value = '';
+        byId('universityCode').focus();
+      } else {
+        byId('universityCode').value = '';
+        message.textContent = 'University email verified. Student features are now available.';
+        await refreshUniversityStatus();
+        await loadEvents();
+        byId('eventFormHeading').focus();
+      }
+    } catch (error) {
+      if (currentUser?.id === owner) { message.className = 'form-message error'; message.textContent = error.message; }
+    } finally {
+      button.disabled = false;
+      byId(formId).setAttribute('aria-busy', 'false');
+    }
+  });
 }
 
 byId('showLoginBtn').addEventListener('click', () => {
@@ -94,6 +155,7 @@ authForm.addEventListener('submit', async (event) => {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     renderAuth(data.user);
+    await refreshUniversityStatus();
     byId('password').value = '';
     showMessage(registering ? 'Account created. You are now signed in.' : 'You are now signed in.');
     logoutBtn.focus();
@@ -229,7 +291,7 @@ async function loadEvents() {
       const upcoming = Number.isFinite(startsAt) && startsAt > Date.now();
       const canCancelRegistration = event.can_cancel_registration === true;
       const canManage = currentUser && event.organizer_id === currentUser.id && !cancelled && new Date(event.date).getTime() > Date.now();
-      const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : !upcoming ? 'Registration closed' : full ? 'Event Full' : currentUser ? 'Register' : 'Sign in to register';
+      const buttonText = cancelled ? 'Cancelled' : registered ? 'Registered' : !upcoming ? 'Registration closed' : full ? 'Event Full' : currentUser ? universityVerified ? 'Register' : 'Verify university email' : 'Sign in to register';
       return `<article class="event-card" id="event-${Number(event.id)}" tabindex="-1"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
         <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
@@ -250,7 +312,7 @@ async function loadEvents() {
           </div>
         </div>` : ''}
         ${canManage ? `<div class="manage-actions">
-          <button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>
+          ${universityVerified ? `<button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>` : ''}
           <button type="button" class="danger" data-action="ask-cancel" data-event-id="${Number(event.id)}">Cancel event</button>
         </div>
         <div class="cancel-confirm" role="group" aria-label="Confirm event cancellation" hidden>
@@ -325,6 +387,11 @@ eventsContainer.addEventListener('click', async (event) => {
     authPanel.hidden = false;
     byId('email').focus();
     showMessage('Please sign in before registering for an event.', true);
+    return;
+  }
+  if (!universityVerified) {
+    byId('universityEmail').focus();
+    showMessage('Verify your university email before registering.', true);
     return;
   }
   button.disabled = true;

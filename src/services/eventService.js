@@ -1,3 +1,4 @@
+import { requireUniversityVerification } from './universityService.js';
 import { getRegisteredEventIds, deleteRegistration } from '../db/registrationRepository.js';
 import { insertEvent, listEvents, findEvent, saveEvent, markEventCancelled, withEventTransaction, hasRegistration, insertRegistration } from '../db/eventRepository.js';
 import { findSafeUserById } from '../db/userRepository.js';
@@ -46,6 +47,7 @@ function validateEventInput(input, now) {
 
 export function createEvent(userId, input, now = Date.now()) {
   requireActor(userId);
+  requireUniversityVerification(userId);
   const id = insertEvent(userId, validateEventInput(input, now));
   return getEventById(id);
 }
@@ -62,6 +64,7 @@ function ownedEvent(userId, eventId) {
 export function updateEvent(userId, eventId, input, now = Date.now()) {
   return withEventTransaction(() => {
     const event = ownedEvent(userId, eventId);
+    requireUniversityVerification(userId);
     if (event.cancelled_at) throw eventError('This event is cancelled', 409);
     if (Date.parse(event.date) <= now) throw eventError('An event that has started cannot be edited', 409);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw eventError('Event details are required');
@@ -115,6 +118,7 @@ export function registerUserForEvent(userId, eventId, now = Date.now()) {
     const event = findEvent(eventId);
     if (!event) throw eventError('Event not found', 404);
     if (!findSafeUserById(userId)) throw eventError('User not found', 404);
+    requireUniversityVerification(userId);
     if (event.cancelled_at) throw eventError('This event is cancelled', 409);
     const startsAt = Date.parse(event.date);
     // A button's state cannot enforce the cutoff: check the server clock in this transaction.

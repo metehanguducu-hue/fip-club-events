@@ -79,4 +79,10 @@ For MCP setup and the token argument, see mcp-server/README.md. The website and 
 
 ## Current delivery state
 
-A confirmed public deployment URL has not been recorded; course.json liveUrl is still empty. A private Codespaces forwarded URL is a development preview. University-email enforcement and attendance-history-based recommendations are declared requirements with implementation gaps. See READINESS.md for these and other current limits. No peer review, remote deployment or personal mastery is invented by these documents.
+A confirmed public deployment URL has not been recorded; course.json liveUrl is still empty. A private Codespaces forwarded URL is a development preview. University-email verification is implemented in the pending patch, with real SMTP/inbox delivery still to verify. Attendance-history-based recommendations remain an implementation gap. See READINESS.md for these and other current limits. No peer review, remote deployment or personal mastery is invented by these documents.
+
+## University email verification
+
+Continue signing in with your existing Google/Gmail or local account. In the university verification panel, request an eight-digit code at your own @tu-sofia.bg address, then enter the code from that inbox. This is separate from Google Authenticator. Confirmation unlocks event creation/editing, registration and MCP project tools. Already existing cancellations remain available under the existing rules. The proof survives sign-out and server restart in SQLite.
+
+For Gmail sending, enable two-step verification and create a separate app password named FIP Club Events. Keep SMTP_USER and SMTP_APP_PASSWORD only in private runtime settings (see .env.example). Do not put them in a command argument, Git, a screenshot or a chat. Existing Google OAuth settings/scopes are unchanged. Gmail delivery may fail due to account policy or outbound connection restrictions; the UI reports a generic failure and never pretends that delivery or verification succeeded. Check the university spam folder. Real inbox delivery still needs to be verified on the user's Codespace.

@@ -76,3 +76,6 @@ that talks to the database directly is a second, unguarded way into your data: n
 
 ## Approved update — 2026-11-28
 The user approved MCP authentication/authorization and CI coverage corrections in this session. No dependency installation, secret edits, remote pushes or threshold reductions are part of this update.
+
+## Approved university update — 2026-11-28
+The user approved university-mailbox verification while preserving Gmail/local login and adding Nodemailer for Gmail SMTP. Eligibility is enforced in shared services; existing cancellations remain allowed. Migration 004 adds separate proof/challenge tables. Tests never use live mail credentials. Real sender configuration is entered by the user privately; no automatic remote push is authorized by this patch.

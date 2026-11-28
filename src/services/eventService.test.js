@@ -1,3 +1,4 @@
+import { verifiedUniversityFixture } from '../test/university-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -19,6 +20,7 @@ test('Event Service: [AC-1], [AC-2], [AC-9] and error handling', () => {
   const u2 = db.prepare("INSERT INTO users (email, name) VALUES (?, ?)").run('srvtest2@uni.bg', 'Student Two');
   const user1Id = u1.lastInsertRowid;
   const user2Id = u2.lastInsertRowid;
+  verifiedUniversityFixture(db, user1Id); verifiedUniversityFixture(db, user2Id);
 
   const e1 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Small Workshop', new Date(Date.now() + 7 * 86400000).toISOString(), 1, user1Id);
   const e2 = db.prepare("INSERT INTO events (title, date, capacity, organizer_id) VALUES (?, ?, ?, ?)").run('Strict Capacity Workshop', new Date(Date.now() + 8 * 86400000).toISOString(), 1, user1Id);
@@ -84,6 +86,7 @@ test('[AC-19] Registration flags are boolean, user-specific and do not change ev
   const db = getDb();
   try {
     const user = db.prepare('INSERT INTO users (email) VALUES (?)').run('status-service@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, user);
     const eventId = db.prepare('INSERT INTO events (title, date, capacity) VALUES (?, ?, ?)')
       .run('Status Service', new Date(Date.now() + 7 * 86400000).toISOString(), 2).lastInsertRowid;
     registerUserForEvent(user, eventId);
@@ -109,6 +112,7 @@ function withCreationDb(run) {
   const db = getDb();
   try {
     const userId = db.prepare('INSERT INTO users (email) VALUES (?)').run('create-service@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, userId);
     return run(db, userId);
   } finally {
     db.close(); fs.rmSync(directory, { recursive: true, force: true });
@@ -180,6 +184,7 @@ test('[AC-22] Owner updates fields while preserving event identity, ownership an
 
 test('[AC-23] Service ownership checks reject another real user and invalid actors', () => withCreationDb((db, userId) => {
   const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('other-organizer@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, other);
   const event = createEvent(userId, validEvent(), testNow);
   assert.throws(() => updateEvent(other, event.id, { organizer_id: other, title: 'Stolen' }, testNow), error => error.status === 403);
   assert.throws(() => cancelEvent(other, event.id, testNow), error => error.status === 403);
@@ -196,6 +201,7 @@ test('[AC-23] Service ownership checks reject another real user and invalid acto
 
 test('[AC-24] Capacity cannot drop below attendance and invalid edits do not change the row', () => withCreationDb((db, userId) => {
   const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('capacity-other@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, other);
   const event = createEvent(userId, validEvent(), testNow);
   registerUserForEvent(userId, event.id); registerUserForEvent(other, event.id);
   assert.throws(() => updateEvent(userId, event.id, { capacity: 1 }, testNow), error => error.status === 409);
@@ -208,6 +214,7 @@ test('[AC-24] Capacity cannot drop below attendance and invalid edits do not cha
 
 test('[AC-25] Cancellation preserves attendees, is idempotent and closes registration/editing', () => withCreationDb((db, userId) => {
   const other = db.prepare('INSERT INTO users (email) VALUES (?)').run('cancel-other@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, other);
   const event = createEvent(userId, validEvent(), testNow);
   registerUserForEvent(userId, event.id);
   const cancelled = cancelEvent(userId, event.id, testNow);
@@ -252,6 +259,7 @@ test('[AC-36] Registration closes at the exact start; past/invalid dates and bad
 test('[AC-36] Registration uses absolute timezone timestamps and preserves existing attendance after start', () => withCreationDb((db, userId) => {
   const now = Date.parse('2030-01-01T12:00:00Z');
   const other = db.prepare('INSERT INTO users(email) VALUES(?)').run('start-boundary@example.com').lastInsertRowid;
+    verifiedUniversityFixture(db, other);
   const id = db.prepare('INSERT INTO events(title,date,capacity,organizer_id) VALUES(?,?,?,?)')
     .run('Offset boundary', '2030-01-01T14:00:00+02:00', 5, userId).lastInsertRowid;
   registerUserForEvent(userId, id, now - 1);

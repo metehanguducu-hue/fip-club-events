@@ -13,7 +13,7 @@ Club events
 - External public ticketing outside the university domain.
 
 ## Constraints
-- All users must authenticate with a valid university email address.
+- Student privileges require proof of ownership of a valid @tu-sofia.bg university email. Account sign-in may use an existing Gmail/Google or local account; public event discovery remains available without sign-in.
 - Event capacity is strictly enforced; overbooking is prohibited by transactional concurrency checks.
 
 ## The model feature
@@ -28,7 +28,8 @@ Club events
 - Provider: Google OAuth (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`).
 - Linking: Only a verified Google email may select an existing account. Local and Google emails use the same trim/lowercase normalization; existing user IDs and password hashes are preserved. Re-registering an existing Google account cannot add a password. Ambiguous legacy email matches are rejected.
 - Session: Both methods use the same Passport session. Passport 0.7 regenerates the session during login; logout invalidates it. Client-supplied demo email/ID headers are not credentials.
-- Current scope: Valid email syntax is checked. A university-domain allowlist has not been configured yet; the university-email constraint remains a project follow-up.
+- University eligibility: the account must verify its own exact @tu-sofia.bg address using an emailed eight-digit code before event creation, editing, registration or project MCP access. Existing organizer/participant cancellations remain available subject to ownership and time rules. Google sign-in alone, a claimed university address or client-supplied verification flags do not grant eligibility.
+- Proof expires after 10 minutes, locks after five wrong attempts, and is replaced by a newer request. Database-enforced one-minute/per-hour request limits apply. Only HMAC code hashes are stored; a university address can belong to one account. SMTP delivery errors never return provider details or usable codes.
 
 ## MCP tools
 | Tool | What it does | Who may call it |
@@ -202,3 +203,10 @@ Participant cancellation is closed on organizer-cancelled events so the attendan
 | AC-36 | src/services/eventService.test.js, src/routes/events.test.js, mcp-server/project.test.js, src/public/app.test.js |
 
 Local post-fix verification: 80 tests pass, service lines/branches/functions remain 100%, overall src is 87.51/85.90/93.66. Prior remote CI for 244da62 passed; this subsequent patch awaits Codespaces/browser and a new remote run. No university-domain rule, third-party data input, authentication method, migration or existing coverage threshold is changed.
+
+## University eligibility update — 28 November 2026
+
+- [AC-37] Existing Gmail/local sign-in and IDs are preserved. A signed-in account proves ownership of its exact @tu-sofia.bg address through a delivered, expiring, account-bound code. Anonymous/forged identities, wrong domains, malformed/expired/replaced/locked codes and failed delivery cannot verify an account. A university address cannot verify two accounts. Shared services enforce eligibility for create/edit/register and both new/existing MCP access; existing cancellations preserve their ownership/cutoff rules.
+- Migration 004 adds separate proof/challenge tables; 001–003 remain unchanged. Existing accounts are not silently marked verified. Existing events/attendance are retained.
+- Nodemailer 10.6.1 sends plain-text verification mail through Gmail TLS SMTP using private runtime-only SMTP_USER and SMTP_APP_PASSWORD. No Google OAuth scope changes are made. Tests use fake mail and never contact Gmail.
+- Real inbox delivery and user-side Codespaces/browser verification remain pending until the private sender configuration is entered and the code is received. This update alone is not proof of final delivery/readiness.
