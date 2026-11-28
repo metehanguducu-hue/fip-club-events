@@ -31,6 +31,14 @@ test('[AC-34] Real MCP process rejects missing/expired/revoked and forged identi
   const list=JSON.parse((await tool('list_club_events',{token})).result.content[0].text);
   assert.equal(list.find(row=>row.id===event).is_registered,true);
   assert.equal(JSON.parse((await tool('recommend_events',{token})).result.content[0].text).recommendations.length,0);
+  const past=db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('PRIVATE Robotics registration','2000-01-01T00:00:00Z',5).lastInsertRowid;
+  db.prepare('INSERT INTO registrations(user_id,event_id) VALUES(?,?)').run(1,past);
+  const robotics=db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('Robotics workshop','2032-01-01T12:00:00Z',5).lastInsertRowid;
+  db.prepare('INSERT INTO events(title,date,capacity) VALUES(?,?,?)').run('Culinary workshop','2031-01-01T12:00:00Z',5);
+  const personalized=JSON.parse((await tool('recommend_events',{token,userContext:{useHistory:true,userId:2,history:['Culinary']}})).result.content[0].text);
+  assert.equal(personalized.history.status,'applied');assert.equal(personalized.history.pastRegistrations,1);
+  assert.equal(personalized.recommendations[0].id,robotics);assert.equal(personalized.recommendations[0].match_source,'history');
+  assert.doesNotMatch(JSON.stringify(personalized),/PRIVATE/);
   assert.equal(db.prepare('SELECT user_id FROM registrations WHERE event_id=?').get(event).user_id,1);
   assert.deepEqual(junk,[]);
  }finally{child.stdin.end();child.kill();await new Promise(r=>child.once('exit',r));db.close();rmSync(dir,{recursive:true,force:true});}

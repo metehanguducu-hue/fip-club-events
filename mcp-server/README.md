@@ -26,3 +26,7 @@ The HTTP endpoint `POST /auth/mcp-token` returns `{token, expiresAt}` with no-st
 - `npm run coverage` runs the 100% service gate and the 80% overall src JavaScript gate.
 
 Normal Google/password sign-in remains available. Existing users, events and registrations are preserved by the additive migration.
+
+## Optional private history matching
+
+The existing recommend_events tool accepts userContext.useHistory (boolean). When true, the validated token owner supplies the account; userContext.userId/history or any other supplied account ID cannot select a different history. No tool was added/renamed. The same recommendation service used by HTTP loads up to 20 valid past registrations locally after the model/fallback. History never enters Gemini input. Results can include history.status and match_source to distinguish local matches from model choices. Omitting/setting useHistory=false preserves the existing result shape.

@@ -97,12 +97,17 @@ const tools = [
     },
     {
         name: "recommend_events",
-        description: "Generates AI-powered event recommendations from real upcoming campus events based on explicit interests.",
+        description: "Recommends real upcoming campus events from interests, optionally using the token owner's past registrations locally; history is never sent to the model.",
         inputSchema: {
             type: "object",
             properties: {
                 userId: { type: "integer", description: "Optional compatibility ID; must match the token owner" },
-                userContext: { type: "object", description: "User interests and history" },
+                userContext: { type: "object", description: "Explicit interests and optional local use of the caller's own past registrations",
+                    properties: {
+                        interests: { type: "array", maxItems: 6, items: { type: "string", minLength: 1, maxLength: 80 } },
+                        useHistory: { type: "boolean", description: "Opt in to local matching of the token owner's past event registrations" }
+                    }
+                },
                 token: { type: "string", description: "Short-lived MCP access token issued by the signed-in web account" }
             },
             required: ["token"]

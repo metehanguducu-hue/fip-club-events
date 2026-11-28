@@ -90,11 +90,13 @@ router.delete('/events/:id/registration', authenticateUser, (req, res) => {
 router.post('/recommendations', async (req, res) => {
   try {
     const userContext = req.body?.userContext || {};
-    const result = await getRecommendations(userContext);
+    // Only Passport's session supplies the actor. Body IDs/history cannot select an account.
+    const result = await getRecommendations(userContext, null, undefined, req.user?.id);
     res.set('Cache-Control', 'private, no-store').json(result);
   } catch (err) {
-    res.status(err.status === 400 ? 400 : 500).json({
-      error: err.status === 400 ? err.message : 'Failed to get recommendations'
+    const status = err.status === 400 || err.status === 401 ? err.status : 500;
+    res.status(status).json({
+      error: status === 500 ? 'Failed to get recommendations' : err.message
     });
   }
 });

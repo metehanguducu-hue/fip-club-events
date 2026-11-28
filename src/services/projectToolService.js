@@ -11,6 +11,6 @@ export async function callProjectTool(name, args = {}, now = Date.now()) {
     if (!Number.isSafeInteger(args.eventId) || args.eventId < 1) throw Object.assign(new Error('Invalid event ID'), { status: 400 });
     return registerUserForEvent(user.id, args.eventId, now);
   }
-  if (name === 'recommend_events') return getRecommendations(args.userContext ?? {});
+  if (name === 'recommend_events') return getRecommendations(args.userContext ?? {}, null, undefined, user.id);
   throw Object.assign(new Error('Unknown project tool'), { status: 400 });
 }

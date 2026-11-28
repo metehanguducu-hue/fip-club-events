@@ -118,3 +118,43 @@ test('[AC-37] Dashboard shows verification, handles mail/code errors and unlocks
  const original=context.fetch;context.fetch=async(url,options)=>url==='/auth/login'?{ok:true,json:async()=>({user:{id:1,name:'Student'}})}:original(url,options);
  await fire('authForm','submit');assert.match(by('authStatus').textContent,/Signed in/);assert.match(by('universityStatus').textContent,/Could not check/);assert.equal(by('createEventPanel').hidden,true);
 });
+
+test('[AC-38] Actual dashboard opts in to private history, reports empty/unavailable states and clears stale results on change/logout',async()=>{
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');assert.match(html,/label for="useRegistrationHistory"/);
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ let signed=true,status='applied',payload,pending=false,finish;
+ const sample={id:1,title:'Robotics <safe>',description:'Public description',date:'2032-01-01T12:00:00Z',location:'Campus',capacity:5,registration_count:0,reason:'Shared topic <img src=x>'};
+ const response=()=>({fallback:true,history:{status,pastRegistrations:1},recommendations:['history','interests','upcoming','ai'].map((match_source,index)=>({...sample,id:index+1,match_source}))});
+ const fetch=async(url,options={})=>{
+  let data={};
+  if(url==='/auth/me')data={user:signed?{id:7,name:'Student'}:null};
+  else if(url==='/auth/university')data={verified:true,email:'student@tu-sofia.bg'};
+  else if(url==='/auth/logout')signed=false;
+  else if(url==='/api/events')data=[];
+  else if(url==='/api/recommendations'){
+   payload=JSON.parse(options.body);
+   if(pending)await new Promise(resolve=>{finish=resolve;});
+   data=response();
+  }
+  return{ok:true,json:async()=>data};
+ };
+ const context=vm.createContext({document:{getElementById:id=>by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const fire=async(id,type='click')=>by(id).listeners.get(type)({preventDefault(){}});
+ assert.equal(by('useRegistrationHistory').disabled,false);assert.equal(by('useRegistrationHistory').checked,false);
+ assert.match(by('historyHelp').textContent,/not sent to Gemini/);
+ by('recommendationInterests').value='Robotics';by('useRegistrationHistory').checked=true;
+ await fire('recommendationForm','submit');assert.deepEqual(payload,{userContext:{interests:['Robotics'],useHistory:true}});
+ assert.match(by('recommendationsResult').textContent,/local personalization/);assert.match(by('recommendationsResult').textContent,/Past registration match:/);
+ assert.match(by('recommendationsResult').textContent,/Interest match:/);assert.match(by('recommendationsResult').textContent,/Shared topic <img src=x>/);assert.equal(by('recommendationsResult').innerHTML,'');
+ for(const [value,text] of [['empty',/No past event registrations/],['unavailable',/could not be loaded/],['no_matches',/No matches from your past/],['no_candidates',/No upcoming events/],['unknown',/Suggestions use your interests/]]){
+  status=value;await fire('recommendationForm','submit');assert.match(by('recommendationsResult').textContent,text);
+ }
+ pending=true;status='applied';const request=fire('recommendationForm','submit');
+ by('useRegistrationHistory').checked=false;await fire('useRegistrationHistory','change');assert.match(by('recommendationsResult').textContent,/Choose/);
+ finish();await request;assert.match(by('recommendationsResult').textContent,/Choose/,'Stale personal results must not reappear');
+ pending=false;await fire('recommendationForm','submit');assert.deepEqual(payload,{userContext:{interests:['Robotics']}});
+ by('useRegistrationHistory').checked=true;await fire('logoutBtn');assert.equal(by('useRegistrationHistory').checked,false);assert.equal(by('useRegistrationHistory').disabled,true);assert.match(by('historyHelp').textContent,/Sign in/);
+ assert.match(by('recommendationsResult').textContent,/Choose/);
+});

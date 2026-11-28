@@ -40,7 +40,8 @@ that talks to the database directly is a second, unguarded way into your data: n
 - Every call has a timeout (3s) and a deterministic fallback, so the app still works when the provider is down or rate-limited.
 - The model's output is re-checked against real data before anything is saved or shown.
 - Tests never call the provider: they pass in a fake client. Recommendation checks are included in `npm test`.
-- The current recommendation slice sends interests and public event details only; attendance-history/membership matching is not yet implemented.
+- Gemini receives explicit interests and public event details only. Optional past-registration personalization runs locally AFTER the provider/fallback returns; history cannot affect the provider payload or candidate order. Membership matching remains future work.
+- The trusted HTTP session or MCP token supplies the history actor; request-body account IDs/history arrays never select or construct a profile. Use only the latest 20 valid, non-cancelled past registrations for that actor. This is registration history, not checked-in attendance.
 - AI IDs are checked against the candidate list and freshly read eligible events; raw provider output is never shown.
 
 ## The MCP server
@@ -79,3 +80,6 @@ The user approved MCP authentication/authorization and CI coverage corrections i
 
 ## Approved university update — 2026-11-28
 The user approved university-mailbox verification while preserving Gmail/local login and adding Nodemailer for Gmail SMTP. Eligibility is enforced in shared services; existing cancellations remain allowed. Migration 004 adds separate proof/challenge tables. Tests never use live mail credentials. Real sender configuration is entered by the user privately; no automatic remote push is authorized by this patch.
+
+## Past-registration personalization — 2026-11-28
+Continuation authorized by the user. Adds opt-in local topic matching after the model/fallback, preserving existing model input and privacy boundary. No dependency, migration, private configuration or coverage-threshold change. Startup now handles Express listen errors instead of reporting a successful start on an occupied port. No remote push is performed by the delivery script.

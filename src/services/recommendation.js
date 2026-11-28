@@ -1,5 +1,6 @@
 import { getEvents } from './eventService.js';
 import { GoogleGenAI } from '@google/genai';
+import { createHistoryPersonalizer } from './registrationHistoryService.js';
 
 const MAX_RECOMMENDATIONS = 3;
 const MAX_CANDIDATES = 30;
@@ -35,17 +36,19 @@ function eventResult(event, reason) {
 
 // Tests inject a fake provider, a clock and event source; no live key/network is needed.
 export function createRecommendationService({ listEvents = getEvents,
-  createClient = apiKey => new GoogleGenAI({ apiKey }), now = Date.now } = {}) {
-  return async function recommend(userContext = {}, clientInstance = null, timeoutMs = TIMEOUT_MS) {
+  createClient = apiKey => new GoogleGenAI({ apiKey }), now = Date.now,
+  prepareHistory = createHistoryPersonalizer() } = {}) {
+  return async function recommend(userContext = {}, clientInstance = null, timeoutMs = TIMEOUT_MS, actorId = null) {
     const interests = readInterests(userContext);
+    const personalize = prepareHistory(userContext, actorId, now);
     const currentEvents = () => upcomingEvents(listEvents(), now());
-    const fallback = () => ({
+    const fallback = () => personalize({
       recommendations: currentEvents().slice(0, MAX_RECOMMENDATIONS)
         .map(event => eventResult(event, 'Upcoming campus event with places available.')),
       fallback: true
-    });
+    }, candidates, currentEvents);
     const candidates = currentEvents().slice(0, MAX_CANDIDATES);
-    if (!candidates.length) return { recommendations: [], fallback: false };
+    if (!candidates.length) return personalize({ recommendations: [], fallback: false }, candidates, currentEvents);
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey && !clientInstance) return fallback();
 
@@ -110,7 +113,7 @@ export function createRecommendationService({ listEvents = getEvents,
         recommendations.push(eventResult(fresh.get(item.eventId), item.reason.trim()));
       }
       if (!recommendations.length) return fallback();
-      return { recommendations, fallback: false };
+      return personalize({ recommendations, fallback: false }, candidates, currentEvents);
     } catch {
       // Do not expose provider messages: they can contain request details or credentials.
       console.warn('AI recommendations unavailable; using upcoming campus events.');

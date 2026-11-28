@@ -28,6 +28,11 @@ async function request(url, options = {}) {
 function renderAuth(user) {
   resetRecommendations();
   currentUser = user;
+  byId('useRegistrationHistory').checked = false;
+  byId('useRegistrationHistory').disabled = !user;
+  byId('historyHelp').textContent = user
+    ? 'Personalize using your past event registrations. These records stay within Club Events and are not sent to Gemini.'
+    : 'Sign in to use your past registrations. These records stay within Club Events and are not sent to Gemini.';
   universityVerified = false;
   byId('universityPanel').hidden = !user;
   byId('universityForms').hidden = false;
@@ -418,9 +423,24 @@ function renderRecommendations(data) {
   const message = document.createElement('p');
   message.className = data.fallback ? 'recommendation-banner' : 'muted';
   message.textContent = data.fallback
-    ? 'AI recommendations currently unavailable; showing upcoming events instead.'
+    ? data.history?.status === 'applied'
+      ? 'AI recommendations currently unavailable; showing campus events with local personalization.'
+      : 'AI recommendations currently unavailable; showing upcoming events instead.'
     : data.recommendations.length ? 'Campus events selected for your interests.' : '';
   if (message.textContent) result.appendChild(message);
+  if (data.history) {
+    const historyNote = document.createElement('p');
+    historyNote.className = 'muted';
+    const messages = {
+      applied: 'This list also uses topics from your past event registrations, matched privately within Club Events.',
+      empty: 'No past event registrations found for this account. Suggestions use your interests and available events.',
+      no_matches: 'No matches from your past registrations were found. Suggestions use your interests and available events.',
+      unavailable: 'Past registrations could not be loaded. Suggestions use your interests and available events.',
+      no_candidates: 'No upcoming events with places available to match against your past registrations.'
+    };
+    historyNote.textContent = messages[data.history.status] || 'Suggestions use your interests and available events.';
+    result.appendChild(historyNote);
+  }
   if (!data.recommendations.length) {
     const empty = document.createElement('p');
     empty.textContent = 'No upcoming events with places available. Check back after new events are added.';
@@ -443,7 +463,10 @@ function renderRecommendations(data) {
     places.className = 'muted';
     places.textContent = `${Math.max(0, event.capacity - event.registration_count)} places available`;
     const reason = document.createElement('p');
-    reason.textContent = `${data.fallback ? '' : 'AI match: '}${event.reason || ''}`;
+    const sourceLabel = event.match_source === 'history' ? 'Past registration match: '
+      : event.match_source === 'interests' ? 'Interest match: '
+      : event.match_source === 'upcoming' || data.fallback ? '' : 'AI match: ';
+    reason.textContent = `${sourceLabel}${event.reason || ''}`;
     const link = document.createElement('a');
     link.className = 'event-link';
     link.href = `#event-${event.id}`;
@@ -455,6 +478,7 @@ function renderRecommendations(data) {
 }
 
 byId('recommendationInterests').addEventListener('input', resetRecommendations);
+byId('useRegistrationHistory').addEventListener('change', resetRecommendations);
 byId('recommendationsResult').addEventListener('click', event => {
   const link = event.target.closest('a.event-link');
   if (link) document.getElementById(link.getAttribute('href').slice(1))?.focus();
@@ -476,7 +500,7 @@ byId('recommendationForm').addEventListener('submit', async event => {
   try {
     const data = await request('/api/recommendations', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userContext: { interests } })
+      body: JSON.stringify({ userContext: { interests, ...(byId('useRegistrationHistory').checked ? { useHistory: true } : {}) } })
     });
     if (version === recommendationVersion) renderRecommendations(data);
   } catch {

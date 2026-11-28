@@ -33,3 +33,7 @@ The existing loading-state.png, empty-state.png, error-state.png, ai-thinking.pn
 ## University verification panel
 
 Signed-in unverified users see the labeled university address and eight-digit code forms. The text distinguishes an emailed verification code from Google Authenticator. Student create/MCP controls stay hidden until the server confirms proof; available event buttons lead to verification. Errors use the live message area and restore controls. Successful confirmation clears the code and unlocks actions; logout clears verification UI and private input. Existing cancellations remain available. The real module is exercised in the DOM harness; a fresh rendered 380/768/1280 and keyboard pass remains required, along with actual university-inbox delivery.
+
+## Past-registration matching
+
+The labeled checkbox is initially unchecked; anonymous users cannot select it. Sign-in enables it and logout/login clears it. A nearby privacy note explains that history stays within Club Events. Changing the checkbox invalidates any pending recommendation response. Response status distinguishes applied/empty/no-match/unavailable/no-candidate history, and cards distinguish past-registration, explicit-interest and AI reasons. Text uses safe DOM nodes. The DOM harness covers these behaviors; a fresh rendered mobile/keyboard pass remains open.

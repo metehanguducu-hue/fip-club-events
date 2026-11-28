@@ -18,9 +18,10 @@ Club events
 
 ## The model feature
 - Model: Google Gemini API (via `@google/genai`)
-- Input (current slice): Up to six user-entered interests, the current date, and up to 30 real upcoming campus events with free places. Account details, emails and attendance identities are not sent to the provider. Attendance history and club-membership matching remain follow-ups.
+- Input (current slice): Up to six user-entered interests, the current date, and up to 30 real upcoming campus events with free places. Account details, emails and registration history are not sent to the provider. With useHistory enabled, a separate local step uses topics from the session/token owner's latest 20 valid past registrations after the provider/fallback completes. Explicit interests retain priority, then local topic overlap, then provider rank/date/ID. Club-membership matching remains a follow-up. Registration does not establish physical attendance.
+- Local personalization is opt-in. Without it, the existing recommendation shape/order stays unchanged. When enabled, the response includes an honest history status and labels local history/interest choices separately from AI choices. History lookup failure preserves ordinary suggestions without exposing database errors.
 - Output: JSON event IDs and short match reasons. IDs are checked against the supplied candidate set and freshly read events; displayed titles, dates, locations and free places always come from SQLite. At most three cards are shown; cancelled, started/past and full events are excluded.
-- When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to the earliest upcoming events with free places, and displays a friendly banner: "AI recommendations currently unavailable; showing upcoming events instead."
+- When it fails: If the model provider times out (>3 seconds), returns a rate-limit error (429), or fails due to network issues, the system catches the exception, logs a warning, falls back to the earliest upcoming events with free places (optionally reranked locally from registration history), and displays a friendly banner: "AI recommendations currently unavailable; showing upcoming events instead."
 
 ## Auth
 - Event creation: Any authenticated user may create an event and becomes its organizer. There is no separate global organizer role in this slice; edit/cancel permissions are enforced in the service using the stored organizer ID.
@@ -36,7 +37,7 @@ Club events
 | --- | --- | --- |
 | `list_club_events` | Returns a list of all upcoming university club events with current registration counts. | A user with a valid MCP access token |
 | `register_event` | Registers the calling user for a specified event ID, checking capacity constraints. | The token owner; arbitrary user IDs cannot grant authority |
-| `recommend_events` | Selects real upcoming campus events using explicit interests and validated model output. | A user with a valid MCP access token |
+| `recommend_events` | Selects real upcoming campus events using explicit interests and validated model output; optional useHistory matches the token owner's past registrations locally. | A user with a valid MCP access token |
 
 ## UI
 - Stack: Node.js, Express, SQLite, and vanilla HTML/CSS/JavaScript with responsive layout and clear states.
@@ -63,7 +64,7 @@ Club events
 - [AC-4] A student can sign up using email and password with secure password hashing.
 - [AC-5] A student can sign in using Google OAuth, and if an account with the same email already exists locally, the accounts are successfully linked.
 - [AC-6] An attendee can cancel their registration for an event up to 24 hours before the event start time, freeing up a spot in capacity.
-- [AC-7] The AI event recommendation feature accepts student attendance history and interests, and outputs personalized event recommendations.
+- [AC-7] The AI event recommendation feature accepts student attendance history and interests, and outputs personalized event recommendations. Implementation boundary: the current data source is past event registrations; these do not prove physical attendance. Those records contribute through local topic matching after AI selection, without being sent to the provider.
 - [AC-8] When the AI model provider is slow (>3s), rate-limited, or down, the system catches the error, falls back to top upcoming events, and displays a non-blocking UI notification.
 - [AC-10] Local login with valid email and password succeeds and establishes a session.
 - [AC-11] Local login with invalid email or password fails with 401 Unauthorized.
@@ -88,16 +89,21 @@ Club events
 - [AC-25] The organizer can cancel a future event after UI confirmation. Existing rows/registrations remain, new registration and editing close, and cancellation remains visible after reload. Repeating cancellation is idempotent.
 - [AC-26] Numbered migrations apply once and preserve existing users, password hashes, event IDs and registrations when upgrading the legacy schema.
 
+- [AC-38] A signed-in user may opt in to local personalization from their own latest 20 valid past event registrations. Body IDs/history cannot impersonate another account. Disabled history is not read. Provider input remains identical to the interest-only request. Final choices remain fresh, available events from the original 30-candidate pool, with at most three cards and honest empty/unavailable/source labels. The same service behavior applies to HTTP and MCP.
+- [AC-39] If the configured application port is occupied, startup exits unsuccessfully and reports the listen error without printing a successful-start message or secrets.
+
 ## Traceability
 | Criterion | Test |
 | --- | --- |
+| AC-38 | `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js`, `src/public/app.test.js`, `mcp-server/project.test.js` |
+| AC-39 | `src/test/server-startup.test.js` |
 | AC-1 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-2 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-3 | `src/services/eventService.test.js`, `src/routes/events.test.js`; browser checks in `EVENT-CREATION-UPDATE.md` |
 | AC-4 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
 | AC-5 | `src/routes/auth.test.js` |
 | AC-6 | `src/services/registrationCancellation.test.js`, `src/routes/registrationCancellation.test.js`; browser checks in `REGISTRATION-CANCELLATION-UPDATE.md` |
-| AC-7 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md`. Attendance-history matching is not implemented. |
+| AC-7 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md`. Past-registration topic matching is implemented as a local opt-in step in `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js` and actual MCP/dashboard tests. Physical attendance is not recorded. |
 | AC-8 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md` |
 | AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-10 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
@@ -148,6 +154,8 @@ Club events
 
 | Criterion | Test |
 | --- | --- |
+| AC-38 | `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js`, `src/public/app.test.js`, `mcp-server/project.test.js` |
+| AC-39 | `src/test/server-startup.test.js` |
 | AC-1 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-2 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
@@ -209,4 +217,10 @@ Local post-fix verification: 80 tests pass, service lines/branches/functions rem
 - [AC-37] Existing Gmail/local sign-in and IDs are preserved. A signed-in account proves ownership of its exact @tu-sofia.bg address through a delivered, expiring, account-bound code. Anonymous/forged identities, wrong domains, malformed/expired/replaced/locked codes and failed delivery cannot verify an account. A university address cannot verify two accounts. Shared services enforce eligibility for create/edit/register and both new/existing MCP access; existing cancellations preserve their ownership/cutoff rules.
 - Migration 004 adds separate proof/challenge tables; 001–003 remain unchanged. Existing accounts are not silently marked verified. Existing events/attendance are retained.
 - Nodemailer 10.6.1 sends plain-text verification mail through Gmail TLS SMTP using private runtime-only SMTP_USER and SMTP_APP_PASSWORD. No Google OAuth scope changes are made. Tests use fake mail and never contact Gmail.
-- Real inbox delivery and user-side Codespaces/browser verification remain pending until the private sender configuration is entered and the code is received. This update alone is not proof of final delivery/readiness.
+- Real Gmail-to-university inbox delivery, confirmation, re-login and the user-requested proof correction to the real Google account were subsequently verified in Codespaces. Commit 97f2211 passed all four remote CI jobs. The later history update still needs its own user-side and remote checks.
+
+## History scope and privacy — 28 November 2026
+
+History comes from existing registrations joined to public event details for the authenticated account. Future, cancelled and invalid-date records are excluded. Text matching is a deterministic lexical baseline, not semantic analysis or an inference that a registered student actually attended. Local history runs after AI output; it never influences which candidates/order/topics Gemini receives. A simulated-provider test compares both payload strings exactly. Unknown event IDs never supply history choices, and new events created after the request cannot be introduced by personalization.
+
+The provider-down banner remains visible even when local history finds matches. Empty/no-match/unavailable history states retain ordinary suggestions. Selecting history does not attach a caller-supplied history array or account ID to the request. Logout/login resets the opt-in checkbox and clears prior results; changing interests/history selection invalidates in-flight responses.

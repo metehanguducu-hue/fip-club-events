@@ -6,11 +6,11 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | Area | Evidence | Boundary |
 | --- | --- | --- |
-| Automated behavior | Latest pushed start-time fix: 80 tests pass in Codespaces and remote CI; university update tested locally separately | Provider tests are offline; personal understanding is separate |
-| Coverage | Services 100% lines/branches/functions; pushed start-time fix overall 87.51/85.90/93.66 | Dashboard uses a DOM harness, not a rendered browser |
+| Automated behavior | University commit 97f2211: 92 tests passed in Codespaces and remote CI; history update tested locally separately | Provider tests are offline; personal understanding is separate |
+| Coverage | Services 100% lines/branches/functions; pushed university update overall 90.05/88.92/94.58 | Dashboard uses a DOM harness, not a rendered browser |
 | MCP | Local legacy checker 12/12 plus real project subprocess tests; user token issue/revoke screenshots | Legacy checker alone is insufficient evidence of authorization |
 | Google sign-in | User signed out and signed in successfully | Credentials remain private; production redirect URL still depends on deployment |
-| Grounded AI | User screenshot of a real eligible campus-event match/reason | Attendance history is not implemented |
+| Grounded AI | User screenshot of a real eligible campus-event match/reason | Past-registration matching is implemented locally in the subsequent update; actual checked-in attendance is not recorded |
 | Organizer/participant flows | Service/API tests; screenshots of event controls and cancellation deadline | Current full browser/keyboard pass is still open |
 | Container | User Docker build succeeded; named-volume container returned status ok on port 3002 | Volume replacement/restart persistence and remote hosting not demonstrated |
 | Configuration | Existing .dockerignore excludes .env, .env.* except example, *.sqlite and *.sqlite3; template/runtime corrected | Actual secret values were not read or included in review artifacts |
@@ -19,10 +19,10 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | ID | Priority | Finding | Next action |
 | --- | --- | --- | --- |
-| RD-1 | Implemented locally; real delivery pending | User approved preserving Gmail sign-in and proving a @tu-sofia.bg address by emailed code. Shared services now gate student privileges; existing users/attendance are preserved | Apply the guarded patch, configure the private Gmail sender, receive/confirm a real code, and verify the new commit in CI before closing this item |
-| RD-2 | High requirement gap | AC-7 mentions attendance history; recommendations currently use explicit interests only | Complete the history feature if retained as a requirement; first decide which history may be used and what can be sent to the provider. Do not send new personal data without approval |
+| RD-1 | Verified | Real university-inbox delivery and confirmation succeeded; proof persisted on re-login and was corrected from the separate test account to the real Google account | Commit 97f2211 passed all four remote CI jobs; keep runtime sender settings private |
+| RD-2 | Local implementation; delivery pending | Opt-in past-registration topic matching is implemented/tested locally, after AI/fallback and without sending history to Gemini | Verify the checkbox/empty-history path in Codespaces and remote CI. Do not claim actual attendance, which is not stored |
 | RD-3 | Verified | Registration rejects exact-start, past and unparseable dates in the shared service; old registrations remain | User browser screenshot and CI for f310e54 verified |
-| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached f310e54 and all four CI jobs passed | Verify CI after the university patch and establish required deployment; record only a verified URL |
+| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached 97f2211 and all four CI jobs passed | Verify CI after the history patch and establish required deployment; record only a verified URL |
 | RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
 | RD-6 | Feature scope | Search/filter controls, attendee list, membership and broadcast features are not implemented although some are mentioned in broad goals/screens | Separate required scope from future work without rewriting requirements just to hide omissions |
 | RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
@@ -34,9 +34,9 @@ The Codespaces 3001 page is a development preview. Successful Docker build and l
 
 ## Next verification sequence
 
-1. Apply/test the university verification update; configure its sender privately and verify actual inbox delivery.
+1. Apply/test the local history update and verify the signed-in/empty-history interface.
 2. Inspect the exact source diff and run CI for the new commit.
-3. Resolve RD-2 attendance-history scope without sending new personal data without approval.
+3. Keep the distinction between historical registration and confirmed attendance explicit; resolve the remaining broader club/organizer scope.
 4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
 
 Keep this ledger current when evidence arrives. Do not change an open item to done solely because a document exists.
@@ -53,3 +53,11 @@ Keep this ledger current when evidence arrives. Do not change an open item to do
 University patch local evidence: 92/92 tests; services 100/100/100; overall 90.05/88.92/94.58; protocol 12/12. Actual SMTP/inbox and remote CI still pending.
 
 Local extracted-source structural audit: Exercise 2 passed 32/32. The complete laboratory structural suite is not claimed passed: this extraction has no Git history; Exercise 4 still requires live-deployment/readiness/browser evidence, and Exercise 5 expects an actual partner review. Those records must not be fabricated.
+
+## Later verified evidence (supersedes earlier pending university statements)
+
+- User screenshots show real code delivery via spam, successful university confirmation, re-login persistence and proof linked to the real Google account. Existing test-account attendance/events remain in that separate account; the accounts were not merged.
+- GitHub FIP main 97f2211f72d140c8e7a744f4a5dc15cfe440cd3d: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46153138644 . Spec, coverage, test and MCP all passed. Logs show 92/92 tests, services 100/100/100, overall 90.05/88.92/94.58 and protocol 12/12. The laboratory repository remained at 6ca5207.
+- The history update has local behavior/coverage evidence recorded in HISTORY-RECOMMENDATIONS-UPDATE.md; its user-side checks and remote CI are still pending. Rendered-browser mobile/keyboard/contrast checks, public deployment and the rest of the declared feature scope remain open.
+
+History update local evidence: 106/106 tests, services 100/100/100, overall 90.76/90.90/95.21, MCP 12/12, SPEC 32/32. Codespaces/browser and remote CI for this patch remain pending; actual rendered-browser checks are blocked locally by the missing browser binary.

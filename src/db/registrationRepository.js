@@ -9,3 +9,13 @@ export function deleteRegistration(userId, eventId) {
   return getDb().prepare('DELETE FROM registrations WHERE user_id = ? AND event_id = ?')
     .run(userId, eventId).changes;
 }
+
+export function getPastRegisteredEvents(userId, beforeDate, limit) {
+  return getDb().prepare(`
+    SELECT e.id, e.title, e.description, e.date, e.cancelled_at
+    FROM registrations r JOIN events e ON e.id = r.event_id
+    WHERE r.user_id = ? AND e.cancelled_at IS NULL
+      AND julianday(e.date) < julianday(?)
+    ORDER BY julianday(e.date) DESC, e.id DESC LIMIT ?
+  `).all(userId, beforeDate, limit);
+}

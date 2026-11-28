@@ -60,11 +60,13 @@
     .recommendation-banner { background: #fef3c7; color: #78350f; border-radius: 6px; padding: var(--space-3); }
     .event-link { display: inline-block; min-height: 44px; padding: .625rem 0; color: var(--primary); }
     #recommendationForm { max-width: 650px; }
+    .history-choice { display: flex; align-items: center; gap: .625rem; min-height: 44px; font-weight: 400; }
+    .history-choice input { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; flex: 0 0 auto; accent-color: var(--primary); }
     .event-card:target { outline: 3px solid var(--primary); outline-offset: 3px; }
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=university1" type="module"></script>
+  <script src="/app.js?v=history1" type="module"></script>
 </head>
 <body>
   <header>
@@ -183,6 +185,13 @@
           <label for="recommendationInterests">Your interests (optional)</label>
           <input id="recommendationInterests" name="interests" maxlength="500" value="Web Development, AI" aria-describedby="interestsHelp">
           <p id="interestsHelp" class="muted">Choose up to six topics, separated by commas. These topics and campus event details are sent to Gemini to find matches.</p>
+        </div>
+        <div>
+          <label for="useRegistrationHistory" class="history-choice">
+            <input id="useRegistrationHistory" type="checkbox" aria-describedby="historyHelp" disabled>
+            Use my past event registrations
+          </label>
+          <p id="historyHelp" class="muted">Sign in to use your past registrations. These records stay within Club Events and are not sent to Gemini.</p>
         </div>
         <button id="recommendBtn" type="submit">Get AI Recommendations</button>
       </form>
