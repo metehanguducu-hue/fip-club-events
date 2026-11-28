@@ -68,10 +68,15 @@
     #attendeesList { padding-left: 1.5rem; overflow-wrap: anywhere; }
     #attendeesList li { margin-bottom: var(--space-3); }
     #attendeesHeading { overflow-wrap: anywhere; }
+    .club-card { min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
+    .club-leave-confirm { padding: var(--space-3); background: #fff1f2; margin-top: var(--space-3); }
+    #clubFeedItems { padding-left: 1.5rem; overflow-wrap: anywhere; }
+    #clubFeedItems li { margin-bottom: var(--space-4); }
+    #clubFeedHeading, #announcementHeading { overflow-wrap: anywhere; }
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=discovery1" type="module"></script>
+  <script src="/app.js?v=clubs1" type="module"></script>
 </head>
 <body>
   <header>
@@ -119,7 +124,7 @@
       <h2 id="universityHeading">University email verification</h2>
       <p id="universityStatus" role="status" aria-live="polite">Checking university verification...</p>
       <div id="universityForms">
-        <p class="muted">Keep your current sign-in account. Verify your own @tu-sofia.bg address once to create events, register, and use MCP tools.</p>
+        <p class="muted">Keep your current sign-in account. Verify your own @tu-sofia.bg address once to create events, join clubs, register, and use MCP tools.</p>
         <form id="universityEmailForm">
           <div>
             <label for="universityEmail">University email address</label>
@@ -164,6 +169,11 @@
           <label for="eventCapacity">Maximum attendees</label>
           <input id="eventCapacity" name="capacity" type="number" min="1" max="100000" step="1" required>
         </div>
+        <div>
+          <label for="eventClub">Club (optional)</label>
+          <select id="eventClub"><option value="">No club</option></select>
+          <p class="muted">Link events to a club you organize so you can announce them to its members.</p>
+        </div>
         <button id="createEventSubmit" class="primary" type="submit">Create event</button>
         <button id="discardEventEdit" type="button" hidden>Discard changes</button>
       </form>
@@ -178,6 +188,46 @@
       </div>
       <p id="mcpStatus" role="status" aria-live="polite"></p>
     </details>
+    <section class="panel" aria-labelledby="clubsHeading">
+      <h2 id="clubsHeading" tabindex="-1">Campus clubs</h2>
+      <p class="muted">Explore clubs. Verified students can create or join a club; members can read its event announcements here.</p>
+      <details id="createClubPanel" hidden>
+        <summary>Create a club</summary>
+        <form id="createClubForm">
+          <div><label for="clubName">Club name</label><input id="clubName" minlength="3" maxlength="120" required></div>
+          <div><label for="clubDescription">Description (optional)</label><textarea id="clubDescription" maxlength="1000" rows="2"></textarea></div>
+          <button id="createClubSubmit" class="primary" type="submit">Create club</button>
+        </form>
+        <p id="createClubMessage" class="form-message" role="alert"></p>
+      </details>
+      <p id="clubsStatus" role="status" aria-live="polite"></p>
+      <div id="clubsContainer" class="events-grid" aria-busy="false"></div>
+      <button id="refreshClubs" type="button">Refresh clubs</button>
+    </section>
+    <section id="clubFeedPanel" class="panel" aria-labelledby="clubFeedHeading" tabindex="-1" hidden>
+      <h2 id="clubFeedHeading">Club announcements</h2>
+      <p class="muted">This feed is for current club members. Joining a club does not register you for any event.</p>
+      <p id="clubFeedStatus" role="status" aria-live="polite"></p>
+      <ol id="clubFeedItems" aria-label="Club event announcements"></ol>
+      <div class="manage-actions">
+        <button id="previousClubFeed" type="button" disabled>Previous 20</button>
+        <button id="nextClubFeed" type="button" disabled>Next 20</button>
+        <button id="refreshClubFeed" type="button">Refresh feed</button>
+        <button id="closeClubFeed" type="button">Close feed</button>
+      </div>
+    </section>
+    <section id="announcementPanel" class="panel" aria-labelledby="announcementHeading" tabindex="-1" hidden>
+      <h2 id="announcementHeading">Announce a club event</h2>
+      <p class="muted">Publish an in-app announcement in this club's member feed.</p>
+      <form id="announcementForm">
+        <div><label for="announcementMessage">Message to club members</label><textarea id="announcementMessage" minlength="1" maxlength="1000" required></textarea></div>
+        <div class="manage-actions">
+          <button id="publishAnnouncement" class="primary" type="submit">Publish announcement</button>
+          <button id="cancelAnnouncement" type="button">Cancel</button>
+        </div>
+      </form>
+      <p id="announcementStatus" class="form-message" role="alert"></p>
+    </section>
     <section aria-labelledby="eventsTitle">
       <h2 id="eventsTitle" tabindex="-1">Campus Events</h2>
       <form id="eventFilters" class="panel event-filters" aria-label="Find campus events">

@@ -32,6 +32,8 @@ Club events
 - University eligibility: the account must verify its own exact @tu-sofia.bg address using an emailed eight-digit code before event creation, editing, registration or project MCP access. Existing organizer/participant cancellations remain available subject to ownership and time rules. Google sign-in alone, a claimed university address or client-supplied verification flags do not grant eligibility.
 - Proof expires after 10 minutes, locks after five wrong attempts, and is replaced by a newer request. Database-enforced one-minute/per-hour request limits apply. Only HMAC code hashes are stored; a university address can belong to one account. SMTP delivery errors never return provider details or usable codes.
 
+- Club permissions: a club creator is its organizer and first member. Only a verified organizer can affiliate an owned event and publish an in-app announcement. Current members can read that club’s retained feed; membership removal closes access. Public discovery exposes counts/caller flags, not a member directory. No new sign-in method, global role or MCP tool is added.
+
 ## MCP tools
 | Tool | What it does | Who may call it |
 | --- | --- | --- |
@@ -45,7 +47,8 @@ Club events
   1. **Events Dashboard:** Browse, search, and filter upcoming club events.
   2. **Event Details & Registration Screen:** View full event description, location, organizer, capacity status, and register/cancel attendance.
   3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Organizers can inspect paginated registrations (names and registration times) for their own events, including past/cancelled events; this is not checked-in attendance.
-  4. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
+  4. **Campus Clubs & Announcements:** Public club directory; verified-student club creation/joining, own-membership leave, member-only event feed and organizer publication. Broadcast means an in-app club feed, not an email or receipt service.
+  5. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
 
 ## Architecture
 - Requests arrive via HTTP route handlers (or MCP tools) → Service Layer (contains all business rules, auth, capacity checks, and AI fallback logic) → Data Access Layer (SQL queries) → SQLite Database.
@@ -97,8 +100,19 @@ Club events
 - [AC-40] Public event discovery supports a literal case-insensitive, Unicode-normalized search across title/description/location and status filters all/upcoming/available/full/past/cancelled. Upcoming/available/full exclude cancelled and unparseable-date events; past includes the exact start. Personal registered/organized views require the session actor; request IDs cannot select another account. Filters compose, preserve existing order, return a useful empty state, and reset safely on logout. A recommendation link can reveal an event hidden by dashboard filters.
 - [AC-41] Only the stored event organizer can read registrations through GET /api/events/:id/attendees. Service checks apply to direct callers too. Return pages of 50 names/UTC registration times, a count and navigation metadata; never return email fields, user IDs, credentials or university proof. Empty/email-like legacy display names become Student. Anonymous/other-owner requests receive 401/403; malformed IDs/pages receive 400 and unknown events 404. Read-only inspection works for past/cancelled events. Reload reflects cancellation. The dashboard clears private rows on close, reload and logout; delayed responses cannot restore a closed/previous-account list. A registration is not evidence of physical attendance.
 
+### Slice 11: Clubs, membership and event announcements
+
+- [AC-42] A verified signed-in student can create a named club and becomes its organizer/first member atomically. Public club discovery shows name/description/count and only the current account's membership/ownership flags. Equivalent normalized names cannot create duplicate clubs. Verified students can join once; a member may leave their own club even after proof removal, while the organizer cannot leave. Membership and event registration are separate; leaving never removes event registrations or changes accounts/proofs. Actor IDs come from the session; supplied IDs cannot select another membership.
+- [AC-43] An organizer may optionally link their own event to a club they organize when creating/editing. Existing events remain unassigned after upgrade. Only the stored club owner may choose that affiliation; owning a different club or joining this one is insufficient. Edits preserve the stored affiliation when the field is omitted, and null explicitly removes it. Existing event ownership/time/capacity and registration rules remain in force.
+- [AC-44] A verified club organizer can publish a 1-1000-character in-app announcement about their own real, active, upcoming event linked to that club. Other accounts, forged owner IDs, invalid input, unrelated/missing/closed/cancelled events cannot publish. Only current club members can read its retained, newest-first feed in pages of 20. New members can read earlier posts; leaving revokes access. Feed output includes public current event details/message/time, not member/author emails, credentials or university proof. UI uses escaped/text nodes, loading/error/empty/retry/navigation and clears private feed/drafts on logout; late responses cannot restore old account state. No email, push delivery or read receipt is claimed, and club membership/messages are never sent to Gemini.
+- [AC-45] New migration 005 adds clubs/memberships/announcements and nullable event affiliation once; migrations 001-004 are unchanged. Existing users/password hashes, university proof, event IDs/cancellation state and registration rows are preserved. Upgrade creates no fabricated clubs/members/announcements. Installer refuses changed source, takes private backups and does not run migrations; normal server/MCP startup applies the additive migration.
+
 ## Traceability
 | Criterion | Test |
+| AC-42 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
+| AC-43 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
+| AC-44 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
+| AC-45 | `src/db/db.test.js`; guarded-installer/backup checks |
 | AC-40 | `src/services/eventDiscovery.test.js`, `src/routes/eventDiscovery.test.js`, `src/public/app.test.js` |
 | AC-41 | `src/services/eventDiscovery.test.js`, `src/routes/eventDiscovery.test.js`, `src/public/app.test.js` |
 | --- | --- |

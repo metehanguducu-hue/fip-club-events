@@ -67,10 +67,33 @@ test('[AC-26] Numbered migrations preserve legacy rows and run only once', () =>
     assert.strictEqual(legacy.prepare('SELECT user_id FROM registrations WHERE id = 100').get().user_id, 50);
     legacy.prepare('UPDATE events SET cancelled_at = ? WHERE id = 75').run('2029-01-01T00:00:00Z');
     runMigrations();
-    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 4);
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 5);
+    assert.strictEqual(legacy.prepare('SELECT club_id FROM events WHERE id=75').get().club_id, null, 'Existing events must not be silently assigned to a club');
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM clubs').get().n, 0, 'No real club or membership is fabricated during upgrade');
     assert.strictEqual(legacy.prepare('SELECT cancelled_at FROM events WHERE id = 75').get().cancelled_at, '2029-01-01T00:00:00Z');
     assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM registrations WHERE event_id = 75').get().n, 1);
   } finally {
     legacy.close(); fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('[AC-45] Club migration upgrades the exact pre-club schema once and preserves users, university proof, events and registrations',()=>{
+ const dir=fs.mkdtempSync(join(tmpdir(),'pre-club-upgrade-'));process.env.DB_PATH=join(dir,'legacy.sqlite');const legacy=getDb();
+ try{
+  legacy.exec('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+  const folder=new URL('./migrations/',import.meta.url);
+  const versions=fs.readdirSync(folder).filter(name=>/^00[1-4]-.*\.sql$/.test(name)).sort();assert.equal(versions.length,4);
+  for(const version of versions){legacy.exec(fs.readFileSync(new URL(version,folder),'utf8'));legacy.prepare('INSERT INTO schema_migrations(version) VALUES(?)').run(version);}
+  legacy.prepare('INSERT INTO users(id,email,password_hash,name) VALUES(?,?,?,?)').run(70,'private-legacy@example.com','preserved-password-hash','Legacy student');
+  legacy.prepare('INSERT INTO university_verifications(user_id,email,verified_at) VALUES(?,?,?)').run(70,'legacy@tu-sofia.bg',1);
+  legacy.prepare('INSERT INTO events(id,title,date,capacity,organizer_id,cancelled_at) VALUES(?,?,?,?,?,?)').run(80,'Legacy event','2035-01-01T00:00:00Z',10,70,'preserved-cancellation');
+  legacy.prepare('INSERT INTO registrations(id,user_id,event_id) VALUES(?,?,?)').run(90,70,80);
+  const before={user:legacy.prepare('SELECT * FROM users WHERE id=70').get(),proof:legacy.prepare('SELECT * FROM university_verifications WHERE user_id=70').get(),event:legacy.prepare('SELECT * FROM events WHERE id=80').get(),registration:legacy.prepare('SELECT * FROM registrations WHERE id=90').get()};
+  runMigrations();runMigrations();
+  assert.deepEqual(legacy.prepare('SELECT * FROM users WHERE id=70').get(),before.user);assert.deepEqual(legacy.prepare('SELECT * FROM university_verifications WHERE user_id=70').get(),before.proof);
+  const after=legacy.prepare('SELECT * FROM events WHERE id=80').get();assert.equal(after.club_id,null);delete after.club_id;assert.deepEqual(after,before.event);
+  assert.deepEqual(legacy.prepare('SELECT * FROM registrations WHERE id=90').get(),before.registration);assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get().n,5);
+  for(const table of ['clubs','club_memberships','club_announcements'])assert.equal(legacy.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n,0);
+  assert.deepEqual(legacy.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{legacy.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

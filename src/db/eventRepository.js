@@ -27,14 +27,14 @@ export function findEvent(eventId) {
 
 export function insertEvent(organizerId, event) {
   return getDb().prepare(`
-    INSERT INTO events (title, description, date, location, capacity, organizer_id)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(event.title, event.description, event.date, event.location, event.capacity, organizerId).lastInsertRowid;
+    INSERT INTO events (title, description, date, location, capacity, organizer_id, club_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(event.title, event.description, event.date, event.location, event.capacity, organizerId, event.clubId).lastInsertRowid;
 }
 
 export function saveEvent(eventId, event) {
-  getDb().prepare(`UPDATE events SET title = ?, description = ?, date = ?, location = ?, capacity = ?
-    WHERE id = ?`).run(event.title, event.description, event.date, event.location, event.capacity, eventId);
+  getDb().prepare(`UPDATE events SET title = ?, description = ?, date = ?, location = ?, capacity = ?, club_id = ?
+    WHERE id = ?`).run(event.title, event.description, event.date, event.location, event.capacity, event.clubId, eventId);
   return findEvent(eventId);
 }
 

@@ -1,6 +1,7 @@
 import { requireUniversityVerification } from './universityService.js';
 import { getRegisteredEventIds, deleteRegistration, listEventAttendees } from '../db/registrationRepository.js';
 import { filterEvents } from './eventDiscoveryService.js';
+import { validateEventClub } from './clubService.js';
 import { insertEvent, listEvents, findEvent, saveEvent, markEventCancelled, withEventTransaction, hasRegistration, insertRegistration } from '../db/eventRepository.js';
 import { findSafeUserById } from '../db/userRepository.js';
 
@@ -49,7 +50,9 @@ function validateEventInput(input, now) {
 export function createEvent(userId, input, now = Date.now()) {
   requireActor(userId);
   requireUniversityVerification(userId);
-  const id = insertEvent(userId, validateEventInput(input, now));
+  const fields = validateEventInput(input, now);
+  fields.clubId = validateEventClub(userId, input.clubId);
+  const id = insertEvent(userId, fields);
   return getEventById(id);
 }
 
@@ -69,10 +72,11 @@ export function updateEvent(userId, eventId, input, now = Date.now()) {
     if (event.cancelled_at) throw eventError('This event is cancelled', 409);
     if (Date.parse(event.date) <= now) throw eventError('An event that has started cannot be edited', 409);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw eventError('Event details are required');
-    const keys = ['title', 'description', 'date', 'location', 'capacity'];
+    const keys = ['title', 'description', 'date', 'location', 'capacity', 'clubId'];
     const changes = Object.fromEntries(keys.filter(key => Object.hasOwn(input, key)).map(key => [key, input[key]]));
     if (!Object.keys(changes).length) throw eventError('Provide event fields to update');
     const fields = validateEventInput({ ...event, ...changes }, now);
+    fields.clubId = Object.hasOwn(changes, 'clubId') ? validateEventClub(userId, changes.clubId) : event.club_id;
     if (fields.capacity < event.registration_count) throw eventError('Capacity cannot be less than current registrations', 409);
     return saveEvent(eventId, fields);
   });

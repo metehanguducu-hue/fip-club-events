@@ -261,3 +261,109 @@ test('[AC-40] Recommendation links clear filters when needed so the selected cam
  await handler({preventDefault(){prevented++;},target:{closest:()=>link}});assert.equal(loaded,2);
  await handler({target:{closest:()=>null}});
 });
+
+async function clubDashboard(fetch) {
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ for(const id of ['clubName','clubDescription','eventClub','announcementMessage'])assert.match(html,new RegExp('label for="'+id+'"'));
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ const context=vm.createContext({document:{getElementById:id=>by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const fire=(id,type='click',extra={})=>by(id).listeners.get(type)({preventDefault(){},...extra});
+ const clubAction=(action,id=3,card={})=>fire('clubsContainer','click',{target:{closest:()=>({disabled:false,dataset:{clubId:String(id),clubAction:action},closest:()=>card})}});
+ const eventAction=(action,id=1)=>fire('eventsContainer','click',{target:{closest:selector=>selector==='[data-action]'?{disabled:false,dataset:{eventId:String(id),action},closest:()=>({})}:null}});
+ return {by,fire,clubAction,eventAction};
+}
+test('[AC-42] [AC-43] [AC-44] Actual owner dashboard creates a club, links an event and safely publishes/reads paginated in-app announcements',async()=>{
+ let clubs=[],failCreate=true,failPublish=false,lastBody,feedMode='full',blockPublish=false,finishPublish;
+ const event={id:1,title:'Robotics <event>',description:'Public',date:'2035-01-01T12:00:00Z',location:'Campus',capacity:50,registration_count:0,organizer_id:7,club_id:null};
+ const fetch=async(url,options={})=>{
+  let data={},ok=true;const body=options.body?JSON.parse(options.body):{};
+  if(url==='/auth/me')data={user:{id:7,name:'Owner'}};
+  else if(url==='/auth/university')data={verified:true,email:'owner@tu-sofia.bg'};
+  else if(url==='/api/clubs'&&options.method==='POST'){
+   lastBody=body;if(failCreate){ok=false;data={error:'A club with this name already exists'};}
+   else{clubs=[{id:3,name:body.name,description:body.description,member_count:1,is_owner:true,is_member:true}];data={club:clubs[0]};}
+  }else if(url==='/api/clubs')data=clubs;
+  else if(url==='/api/events/1'&&options.method==='PATCH'){lastBody=body;Object.assign(event,body,{club_id:body.clubId});data={event};}
+  else if(url==='/api/events')data=[event];
+  else if(url==='/api/clubs/3/announcements'&&options.method==='POST'){
+   lastBody=body;if(blockPublish)await new Promise(resolve=>{finishPublish=resolve;});
+   ok=!failPublish;data=ok?{success:true,announcementId:1}:{error:'Only an upcoming event can be announced'};
+  }else if(url.startsWith('/api/clubs/3/announcements?')){
+   const offset=Number(new URLSearchParams(url.split('?')[1]).get('offset'));
+   if(feedMode==='error'){ok=false;data={error:'Join this club to read its announcements'};}
+   else data={total:feedMode==='empty'?0:23,offset,limit:20,hasMore:offset===0,announcements:feedMode==='empty'?[]:[
+    {id:1,message:'Private <img src=x> message',eventId:1,eventTitle:event.title,eventDate:event.date,eventLocation:'Campus',publishedAt:'2029-12-01T12:00:00Z',eventCancelledAt:null,currentClubId:3},
+    {id:2,message:'Cancelled',eventId:1,eventTitle:'Cancelled event',eventDate:event.date,eventLocation:null,eventCancelledAt:'cancelled',currentClubId:3},
+    {id:3,message:'Moved',eventId:1,eventTitle:'Moved event',eventDate:event.date,currentClubId:null},
+    {id:4,message:'Past',eventId:1,eventTitle:'Past event',eventDate:'2000-01-01T00:00:00Z',currentClubId:3}
+   ]};
+  }
+  return{ok,json:async()=>data};
+ };
+ const {by,fire,clubAction,eventAction}=await clubDashboard(fetch);
+ assert.equal(by('createClubPanel').hidden,false);assert.equal(by('eventClub').disabled,true);assert.match(by('clubsStatus').textContent,/No clubs yet/);
+ by('clubName').value='Robotics <club>';by('clubDescription').value='Public <script> text';await fire('createClubForm','submit');assert.match(by('createClubMessage').textContent,/already exists/);assert.equal(by('createClubSubmit').disabled,false);
+ failCreate=false;await fire('createClubForm','submit');assert.deepEqual(lastBody,{name:'Robotics <club>',description:'Public <script> text'});assert.match(by('createClubMessage').textContent,/first member/);
+ assert.match(by('clubsContainer').innerHTML,/Robotics &lt;club&gt;/);assert.doesNotMatch(by('clubsContainer').innerHTML,/<script>/);assert.doesNotMatch(by('clubsContainer').innerHTML,/data-club-action="ask-leave"/);
+ assert.equal(by('eventClub').disabled,false);assert.equal(by('clubName').value,'');
+ await eventAction('edit');by('eventClub').value='3';await fire('createEventForm','submit');assert.equal(lastBody.clubId,3);assert.equal(event.club_id,3);assert.match(by('eventsContainer').innerHTML,/Announce to club/);
+ await eventAction('announce-event');assert.equal(by('announcementPanel').hidden,false);assert.equal(by('announcementMessage').focused,true);await fire('cancelAnnouncement');assert.equal(by('announcementPanel').hidden,true);
+ await eventAction('announce-event');by('announcementMessage').value='  Private <img src=x> message  ';failPublish=true;await fire('announcementForm','submit');assert.match(by('announcementStatus').textContent,/upcoming event/);assert.equal(by('publishAnnouncement').disabled,false);
+ failPublish=false;await fire('announcementForm','submit');assert.deepEqual(lastBody,{eventId:1,message:'Private <img src=x> message'});assert.equal(by('announcementPanel').hidden,true);assert.match(by('notification').textContent,/member feed/);
+ assert.equal(by('clubFeedPanel').hidden,false);assert.match(by('clubFeedItems').textContent,/Private <img src=x>/);assert.equal(by('clubFeedItems').innerHTML,'');assert.match(by('clubFeedItems').textContent,/Event cancelled/);assert.match(by('clubFeedItems').textContent,/no longer linked/);assert.match(by('clubFeedItems').textContent,/has started/);
+ await fire('nextClubFeed');assert.equal(by('previousClubFeed').disabled,false);assert.equal(by('nextClubFeed').disabled,true);await fire('previousClubFeed');
+ feedMode='empty';await fire('refreshClubFeed');assert.match(by('clubFeedStatus').textContent,/No event announcements/);
+ feedMode='error';await fire('refreshClubFeed');assert.match(by('clubFeedStatus').textContent,/Join this club/);assert.equal(by('refreshClubFeed').disabled,false);
+ feedMode='full';await clubAction('feed');await fire('closeClubFeed');assert.equal(by('clubFeedPanel').hidden,true);assert.equal(by('clubsHeading').focused,true);assert.equal(by('clubFeedItems').textContent,'');
+ blockPublish=true;await eventAction('announce-event');by('announcementMessage').value='Late publication';const pending=fire('announcementForm','submit');await fire('cancelAnnouncement');finishPublish();await pending;assert.equal(by('announcementPanel').hidden,true);assert.equal(by('clubFeedPanel').hidden,true);
+});
+test('[AC-42] [AC-44] Member dashboard confirms leaving, preserves registrations, gates joins and clears delayed private feed on close/logout',async()=>{
+ let signed=true,verified=false,isMember=true,failJoin=false,failClubs=false,pendingFeed=false,finishFeed;
+ let membershipCalls=0;const event={id:1,title:'Existing registration',date:'2035-01-01T00:00:00Z',capacity:5,registration_count:1,is_registered:true,organizer_id:7};
+ const fetch=async(url,options={})=>{
+  let data={},ok=true;
+  if(url==='/auth/me')data={user:signed?{id:8,name:'Member'}:null};
+  else if(url==='/auth/university')data={verified,email:verified?'member@tu-sofia.bg':null};
+  else if(url==='/auth/university/confirm'){verified=true;data={verified:true};}
+  else if(url==='/auth/logout')signed=false;
+  else if(url==='/api/clubs'){ok=!failClubs;data=ok?[{id:3,name:'Robotics',description:'Public',is_owner:false,is_member:signed&&isMember,member_count:2}]:{error:'Unavailable'};}
+  else if(url==='/api/events')data=[event];
+  else if(url==='/api/clubs/3/membership'){
+   membershipCalls++;if(failJoin){ok=false;data={error:'Membership failed'};}
+   else{isMember=options.method==='POST';data={success:true};}
+  }else if(url.startsWith('/api/clubs/3/announcements')){
+   if(pendingFeed)await new Promise(resolve=>{finishFeed=resolve;});
+   data={total:1,offset:0,hasMore:false,announcements:[{eventTitle:'Public',message:'PRIVATE member announcement',eventDate:event.date,eventId:1,currentClubId:3}]};
+  }
+  return{ok,json:async()=>data};
+ };
+ const {by,fire,clubAction}=await clubDashboard(fetch);
+ assert.equal(by('createClubPanel').hidden,true);assert.match(by('clubsContainer').innerHTML,/Leave club/);
+ const confirm=new Element(),keep=new Element(),ask=new Element();const card={querySelector:selector=>selector==='.club-leave-confirm'?confirm:selector.includes('ask-leave')?ask:keep};
+ await clubAction('ask-leave',3,card);assert.equal(confirm.hidden,false);assert.equal(keep.focused,true);await clubAction('keep',3,card);assert.equal(confirm.hidden,true);assert.equal(ask.focused,true);
+ await clubAction('feed');assert.match(by('clubFeedItems').textContent,/PRIVATE/);
+ await clubAction('leave',3,card);assert.equal(membershipCalls,1);assert.equal(by('clubFeedPanel').hidden,true);assert.equal(by('clubFeedItems').textContent,'');assert.match(by('notification').textContent,/registrations were kept/);assert.equal(event.is_registered,true);
+ await clubAction('join');assert.equal(by('universityEmail').focused,true);assert.equal(membershipCalls,1);
+ by('universityCode').value='12345678';await fire('universityCodeForm','submit');assert.equal(by('createClubPanel').hidden,false);
+ failJoin=true;await clubAction('join');assert.match(by('notification').textContent,/Membership failed/);failJoin=false;await clubAction('join');assert.equal(isMember,true);
+ pendingFeed=true;const first=clubAction('feed');await fire('closeClubFeed');finishFeed();await first;assert.equal(by('clubFeedPanel').hidden,true);assert.equal(by('clubFeedItems').textContent,'');
+ const second=clubAction('feed');await fire('logoutBtn');finishFeed();await second;assert.equal(by('clubFeedPanel').hidden,true);assert.equal(by('clubFeedItems').textContent,'');assert.equal(by('createClubPanel').hidden,true);
+ const before=membershipCalls;await clubAction('join');assert.equal(membershipCalls,before);assert.equal(by('email').focused,true);
+ failClubs=true;await fire('refreshClubs');assert.match(by('clubsStatus').textContent,/Could not load clubs/);failClubs=false;await fire('refreshClubs');assert.match(by('clubsStatus').textContent,/1 club/);
+});
+test('[AC-42] A late signed-in club-directory response cannot restore the previous account membership controls after logout',async()=>{
+ let signed=true,blockNext=false,finish;
+ const fetch=async url=>{
+  let data={};if(url==='/auth/me')data={user:{id:8,name:'Member'}};
+  else if(url==='/auth/university')data={verified:true,email:'member@tu-sofia.bg'};
+  else if(url==='/auth/logout')signed=false;
+  else if(url==='/api/events')data=[];
+  else if(url==='/api/clubs'){
+   const member=signed;if(blockNext){blockNext=false;await new Promise(resolve=>{finish=resolve;});}
+   data=[{id:3,name:'Robotics',description:'Public',is_owner:false,is_member:member,member_count:2}];
+  }return{ok:true,json:async()=>data};
+ };
+ const {by,fire}=await clubDashboard(fetch);blockNext=true;const refresh=fire('refreshClubs');await fire('logoutBtn');finish();await refresh;
+ assert.doesNotMatch(by('clubsContainer').innerHTML,/Read announcements|Leave club/);assert.match(by('clubsContainer').innerHTML,/Sign in to join/);
+});

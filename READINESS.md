@@ -6,8 +6,8 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | Area | Evidence | Boundary |
 | --- | --- | --- |
-| Automated behavior | History commit acc5a1d: 106 tests passed in Codespaces and remote CI; subsequent discovery slice tested separately | Provider tests are offline; personal understanding is separate |
-| Coverage | Services 100% lines/branches/functions; pushed history update overall 90.76/90.90/95.21 | Dashboard uses a DOM harness, not a rendered browser |
+| Automated behavior | Discovery commit 1add015: 116 tests passed in Codespaces and remote CI; subsequent club slice tested separately | Provider tests are offline; personal understanding is separate |
+| Coverage | Services 100% lines/branches/functions; pushed discovery update overall 92.86/91.82/96.08 | Dashboard uses a DOM harness, not a rendered browser |
 | MCP | Local legacy checker 12/12 plus real project subprocess tests; user token issue/revoke screenshots | Legacy checker alone is insufficient evidence of authorization |
 | Google sign-in | User signed out and signed in successfully | Credentials remain private; production redirect URL still depends on deployment |
 | Grounded AI | User screenshot of a real eligible campus-event match/reason | Past-registration matching is implemented locally in the subsequent update; actual checked-in attendance is not recorded |
@@ -22,9 +22,9 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 | RD-1 | Verified | Real university-inbox delivery and confirmation succeeded; proof persisted on re-login and was corrected from the separate test account to the real Google account | Commit 97f2211 passed all four remote CI jobs; keep runtime sender settings private |
 | RD-2 | Verified within stated scope | User screenshots verified checkbox and empty-history state; acc5a1d passed all four remote CI jobs | Nonempty-history selection has offline service/API/MCP tests; no actual attendance claim |
 | RD-3 | Verified | Registration rejects exact-start, past and unparseable dates in the shared service; old registrations remain | User browser screenshot and CI for f310e54 verified |
-| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached acc5a1d and all four CI jobs passed | Verify CI after the discovery patch and establish required deployment; record only a verified URL |
+| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached 1add015 and all four CI jobs passed | Verify CI after the club patch and establish required deployment; record only a verified URL |
 | RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
-| RD-6 | Feature scope | Search/filter controls and owner-only registration lists are locally implemented in the discovery slice, delivery pending; membership/broadcasts and confirmed check-in are not implemented | Separate required scope from future work without rewriting requirements just to hide omissions |
+| RD-6 | Feature scope | Search/filter/owner roster are user/CI verified. Club membership and in-app announcements are locally implemented in the next slice, delivery pending. Confirmed check-in, membership recommendation ranking and external notifications are not implemented | Separate required scope from future work without rewriting requirements just to hide omissions |
 | RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
 | RD-8 | Evidence completeness | User-specific defence practice, real usage figures and final commit/remote check history remain unverified | Rehearse explanations; retain actual records rather than inventing statistics, commits or peer review |
 
@@ -34,7 +34,7 @@ The Codespaces 3001 page is a development preview. Successful Docker build and l
 
 ## Next verification sequence
 
-1. Apply/test the discovery/roster update; verify filtering and owner-only empty/populated lists in Codespaces.
+1. Apply/test the club update; verify create/own membership, event affiliation and the member announcement feed in Codespaces.
 2. Inspect the exact source diff and run CI for the new commit.
 3. Keep the distinction between historical registration and confirmed attendance explicit; resolve the remaining broader club/organizer scope.
 4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
@@ -69,3 +69,13 @@ The user applied/tested the history patch, signed in with the real Google accoun
 Discovery/roster implementation is a new, read-only slice with its own guarded installer and offline verification. Codespaces application, actual rendered UI/mobile/keyboard checks and a new remote CI run are pending. Membership/broadcasts, confirmed attendance, public deployment, volume-replacement persistence and defence rehearsal remain open.
 
 Discovery slice local verification: 116/116 tests; services 100% lines/branches/functions; overall 92.86% lines, 91.82% branches, 96.08% functions; MCP 12/12; SPEC structure 32/32. Temporary DBs/fake delivery/provider only. Actual Codespaces/rendered UI and a new remote run remain pending.
+
+## Verified discovery delivery and club implementation
+
+User applied the discovery installer and ran 116 tests/both gates successfully. Screenshots show Workshop returning three events, exact copied ASCII AI returning two and the real Google organizer’s empty registration list. A separate local test account retained its own old records and unverified status. FIP main 1add015d8a11972decbc90b87f7900cedd2ee7f9 passed all four jobs at https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46184478274 : 116 tests, services 100/100/100, overall 92.86/91.82/96.08, MCP/spec and Docker. This supersedes older pending-discovery statements.
+
+The next local club slice adds create/join/leave, optional owned-club event affiliation and current-member-only retained in-app event announcements. Publication is not external mail/push delivery or a read receipt. All four older migrations remain byte-for-byte unchanged; 005 is additive and has legacy-data preservation/repeat-start tests. No live club, membership, message, real database edit or deployment was created by local tests. New Codespaces/UI/remote verification remains pending. The real owner can demonstrate its own first-member feed; a second live member demonstration requires a separately eligible account, not moving or forging university proof.
+
+Full rendered mobile/keyboard/contrast, confirmed check-in scope, membership-based recommendation ranking, required public deployment, volume replacement persistence and user defence rehearsal remain open.
+
+Club slice local evidence: 128/128 tests; services 100% lines/branches/functions; overall 96.53% lines, 91.48% branches, 97.08% functions; MCP 12/12; SPEC structure 32/32. Fake provider/delivery and temporary databases only; actual new UI and remote CI remain pending.

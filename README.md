@@ -75,6 +75,12 @@ HTTP handlers in src/routes and the MCP entry point call src/services. Data acce
 | POST /api/events/:id/register | Register the signed-in user |
 | DELETE /api/events/:id/registration | Cancel the user's registration before the cutoff |
 | POST /api/recommendations | Interests-based recommendations or fallback |
+| GET /api/clubs | Public names/descriptions/counts and session-owned flags |
+| POST /api/clubs | Verified creator becomes organizer/first member |
+| POST /api/clubs/:id/membership | Verified caller joins this club idempotently |
+| DELETE /api/clubs/:id/membership | Caller leaves; organizer cannot leave; event registrations stay |
+| GET /api/clubs/:id/announcements?offset=0 | Current members read 20 retained posts per page |
+| POST /api/clubs/:id/announcements | Verified organizer publishes their own upcoming linked event |
 
 For MCP setup and the token argument, see mcp-server/README.md. The website and MCP must point to the same DB_PATH. Tool tokens are private credentials, not user IDs. The current stdio server expects a token argument on each project call; it is not a remote HTTP OAuth MCP server.
 
@@ -98,6 +104,16 @@ Local matching runs after AI/fallback and prioritizes explicit interests, then o
 
 Use Search events for a literal title/topic/location search, choose an Event status and optionally My registrations or Organized by me, then press Find events (Enter also submits). Clear filters restores the full dashboard. Default All events preserves past/cancelled cards; Upcoming and Places available are explicit filters. Anonymous visitors can search/filter public events, while personal views require sign-in. Dashboard filters do not change Gemini input. View event on a recommendation clears obstructing filters before focusing its campus card.
 
-On an event you organize, View registrations opens a private list with names and registration times, 50 per page. Past and cancelled events keep their list. Refresh after changes; Close list clears it. Addresses/credentials/user IDs are not returned, and email-like legacy display names become Student. The list counts registrations, not checked-in attendees. No CSV/email broadcast, membership management or check-in system is introduced.
+On an event you organize, View registrations opens a private list with names and registration times, 50 per page. Past and cancelled events keep their list. Refresh after changes; Close list clears it. Addresses/credentials/user IDs are not returned, and email-like legacy display names become Student. The list counts registrations, not checked-in attendees. The subsequent club slice adds membership and in-app event announcements. CSV/email broadcasting and confirmed check-in remain outside this implementation.
 
-History delivery checkpoint: acc5a1d passed all four CI jobs, including 106 tests, both coverage gates and Docker. User screenshots verify the history checkbox and honest no-history state on the real Google account. CI: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46179672800 . The following discovery/roster patch still awaits its own Codespaces/browser and remote verification.
+History delivery checkpoint: acc5a1d passed all four CI jobs, including 106 tests, both coverage gates and Docker. User screenshots verify the history checkbox and honest no-history state on the real Google account. CI: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46179672800 . The subsequent discovery/roster commit 1add015 passed all four remote CI jobs and its search/empty-roster UI was verified by the user.
+
+## Clubs and announcements
+
+Verified students can create a club in Campus clubs. The creator becomes its organizer and first member. Other verified students can Join club; non-owner members can Leave club after confirmation. This does not register/cancel any event. Public club cards show a count and only your membership flags; there is no public member directory.
+
+To announce an event, create/edit your own future event and choose a club you organize in the optional Club field. Save, then choose Announce to club on its card, write the message and Publish announcement. The message appears in the club’s in-app member feed. Members use Read announcements; 20 posts per page, newest first. New members can read retained posts, and leaving closes access. Event details are read fresh, so cancellation, date/title edits or removal of the affiliation are labeled rather than pretending the old event state remains valid. Publishing is not email delivery, push notification or a read receipt. Membership and announcement content stay within the app and do not enter Gemini prompts; membership-based recommendation ranking remains future work.
+
+Migration 005 adds the three club tables and nullable event affiliation; old accounts/proofs/events/registrations are retained and no real clubs are seeded. Existing events start with no club. The supplied updater takes source and private SQLite backups using the configured DB_PATH before writing; it never changes .env or runs the migration. Normal application/MCP startup applies 005 once. No install command is needed because dependencies are unchanged.
+
+Verified discovery delivery: FIP commit 1add015d8a11972decbc90b87f7900cedd2ee7f9 passed https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46184478274 : 116/116 tests, services 100/100/100, overall 92.86/91.82/96.08, MCP/spec and Docker build. User screenshots verify literal Workshop/AI searches and the organizer’s empty registration list. The initial zero AI result disappeared when the exact ASCII query was copied; its original characters were not captured, so the cause is not certified. This new club patch still needs its own Codespaces/browser/remote checks.

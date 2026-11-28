@@ -16,6 +16,14 @@ let eventsVersion = 0;
 let attendeesVersion = 0;
 let attendeesEventId = null;
 let attendeesOffset = 0;
+let loadedClubs = [];
+let clubsLoaded = false;
+let clubsVersion = 0;
+let clubFeedVersion = 0;
+let clubFeedId = null;
+let clubFeedOffset = 0;
+let announcementVersion = 0;
+let announcementEventId = null;
 
 function showMessage(text, isError = false) {
   byId('notification').textContent = text;
@@ -32,6 +40,11 @@ async function request(url, options = {}) {
 function renderAuth(user) {
   eventsVersion += 1;
   closeAttendees();
+  closeClubFeed();
+  closeAnnouncement();
+  clubsVersion += 1;
+  loadedClubs = [];
+  clubsLoaded = false;
   resetRecommendations();
   currentUser = user;
   byId('eventView').value = 'all';
@@ -42,6 +55,11 @@ function renderAuth(user) {
     ? 'Personalize using your past event registrations. These records stay within Club Events and are not sent to Gemini.'
     : 'Sign in to use your past registrations. These records stay within Club Events and are not sent to Gemini.';
   universityVerified = false;
+  byId('createClubPanel').hidden = true;
+  byId('clubName').value = '';
+  byId('clubDescription').value = '';
+  byId('createClubMessage').textContent = '';
+  renderClubs();
   byId('universityPanel').hidden = !user;
   byId('universityForms').hidden = false;
   byId('universityStatus').textContent = 'Checking university verification...';
@@ -84,6 +102,8 @@ async function refreshUniversityStatus() {
     byId('universityForms').hidden = universityVerified;
     byId('createEventPanel').hidden = !universityVerified;
     byId('mcpPanel').hidden = !universityVerified;
+    byId('createClubPanel').hidden = !universityVerified;
+    renderClubs();
   } catch {
     if (currentUser?.id === owner) byId('universityStatus').textContent = 'Could not check university verification. Refresh to try again.';
   }
@@ -113,6 +133,7 @@ for (const [formId, buttonId, endpoint, fieldId, key] of [
         byId('universityCode').value = '';
         message.textContent = 'University email verified. Student features are now available.';
         await refreshUniversityStatus();
+        await loadClubs();
         await loadEvents();
         byId('eventFormHeading').focus();
       }
@@ -173,6 +194,7 @@ authForm.addEventListener('submit', async (event) => {
     showMessage(registering ? 'Account created. You are now signed in.' : 'You are now signed in.');
     logoutBtn.focus();
     succeeded = true;
+    await loadClubs();
     await loadEvents();
   } catch (error) {
     authMessage.textContent = error.message;
@@ -195,6 +217,7 @@ logoutBtn.addEventListener('click', async () => {
     byId('password').value = '';
     showMessage('You have signed out.');
     byId('email').focus();
+    await loadClubs();
     await loadEvents();
   } catch (error) { showMessage(error.message, true); }
   finally { logoutBtn.disabled = false; logoutBtn.textContent = 'Sign out'; }
@@ -203,6 +226,7 @@ logoutBtn.addEventListener('click', async () => {
 function resetEventEditor() {
   editingEventId = null;
   byId('createEventForm').reset();
+  byId('eventClub').value = '';
   byId('eventFormHeading').textContent = 'Create an event';
   byId('createEventSubmit').textContent = 'Create event';
   byId('discardEventEdit').hidden = true;
@@ -225,6 +249,7 @@ function editEvent(eventId) {
   byId('eventDescription').value = event.description || '';
   byId('eventLocation').value = event.location || '';
   byId('eventCapacity').value = event.capacity;
+  byId('eventClub').value = event.club_id ? String(event.club_id) : '';
   const date = new Date(event.date);
   const pad = value => String(value).padStart(2, '0');
   byId('eventDate').value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -253,6 +278,9 @@ byId('createEventForm').addEventListener('submit', async (event) => {
     location: byId('eventLocation').value.trim(),
     capacity: Number(byId('eventCapacity').value)
   };
+  if (!byId('eventClub').disabled) {
+    payload.clubId = byId('eventClub').value ? Number(byId('eventClub').value) : null;
+  }
   const updateId = editingEventId;
   const controls = [...form.elements];
   controls.forEach(control => { control.disabled = true; });
@@ -271,6 +299,7 @@ byId('createEventForm').addEventListener('submit', async (event) => {
   finally {
     controls.forEach(control => { control.disabled = false; });
     form.setAttribute('aria-busy', 'false');
+    renderClubOptions();
     button.textContent = editingEventId ? 'Save changes' : 'Create event';
     byId('eventTitle').focus();
   }
@@ -287,9 +316,176 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+function renderClubOptions() {
+  const select = byId('eventClub');
+  const selected = select.value;
+  const owned = loadedClubs.filter(club => club.is_owner);
+  select.replaceChildren();
+  const none = document.createElement('option'); none.value = ''; none.textContent = 'No club'; select.appendChild(none);
+  for (const club of owned) {
+    const option = document.createElement('option'); option.value = String(club.id); option.textContent = club.name; select.appendChild(option);
+  }
+  select.value = owned.some(club => String(club.id) === selected) ? selected : '';
+  select.disabled = !universityVerified || !clubsLoaded || !owned.length;
+}
+function renderClubs() {
+  renderClubOptions();
+  byId('clubsContainer').innerHTML = loadedClubs.map(club => `<article class="club-card" id="club-${Number(club.id)}" tabindex="-1">
+    <h3 class="event-title">${escapeHtml(club.name)}</h3><p>${escapeHtml(club.description)}</p>
+    <p class="muted">${Number(club.member_count)} member${club.member_count === 1 ? '' : 's'}${club.is_owner ? ' · Organized by you' : club.is_member ? ' · You are a member' : ''}</p>
+    <div class="manage-actions">
+      ${club.is_member ? `<button id="club-feed-button-${Number(club.id)}" type="button" data-club-action="feed" data-club-id="${Number(club.id)}">Read announcements</button>` : `<button type="button" data-club-action="join" data-club-id="${Number(club.id)}">${currentUser ? universityVerified ? 'Join club' : 'Verify university email' : 'Sign in to join'}</button>`}
+      ${club.is_member && !club.is_owner ? `<button type="button" data-club-action="ask-leave" data-club-id="${Number(club.id)}">Leave club</button>` : ''}
+    </div>
+    ${club.is_member && !club.is_owner ? `<div class="club-leave-confirm" role="group" aria-label="Confirm leaving club" hidden><p>Leave this club? Your event registrations will be kept. Member announcements will no longer be available to this account.</p><div class="manage-actions"><button class="danger" type="button" data-club-action="leave" data-club-id="${Number(club.id)}">Confirm leave</button><button type="button" data-club-action="keep">Stay in club</button></div></div>` : ''}
+  </article>`).join('');
+}
+async function loadClubs() {
+  const version = ++clubsVersion;
+  closeClubFeed();
+  closeAnnouncement();
+  byId('clubsContainer').setAttribute('aria-busy', 'true');
+  byId('clubsStatus').textContent = 'Loading clubs...';
+  try {
+    const clubs = await request('/api/clubs');
+    if (version !== clubsVersion) return;
+    if (!Array.isArray(clubs)) throw new Error('Unexpected club list');
+    loadedClubs = clubs;
+    clubsLoaded = true;
+    byId('clubsStatus').textContent = clubs.length ? `${clubs.length} club${clubs.length === 1 ? '' : 's'} found.` : 'No clubs yet. Verified students can create the first club.';
+    renderClubs();
+  } catch {
+    if (version === clubsVersion) {
+      loadedClubs = []; clubsLoaded = false; renderClubs();
+      byId('clubsStatus').textContent = 'Could not load clubs. Try Refresh clubs.';
+    }
+  } finally { if (version === clubsVersion) byId('clubsContainer').setAttribute('aria-busy', 'false'); }
+}
+byId('refreshClubs').addEventListener('click', loadClubs);
+byId('createClubForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const owner = currentUser?.id, version = clubsVersion;
+  byId('createClubSubmit').disabled = true;
+  byId('createClubForm').setAttribute('aria-busy', 'true');
+  byId('createClubMessage').className = 'form-message';
+  byId('createClubMessage').textContent = 'Creating club...';
+  try {
+    await request('/api/clubs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: byId('clubName').value.trim(), description: byId('clubDescription').value.trim() }) });
+    if (currentUser?.id !== owner || version !== clubsVersion) return;
+    byId('clubName').value = ''; byId('clubDescription').value = '';
+    byId('createClubMessage').className = 'form-message success';
+    byId('createClubMessage').textContent = 'Club created. You are its organizer and first member. Choose it in an event’s Club field to link an event.';
+    await loadClubs();
+    await loadEvents();
+  } catch (error) { if (currentUser?.id === owner && version === clubsVersion) { byId('createClubMessage').className = 'form-message error'; byId('createClubMessage').textContent = error.message; } }
+  finally { byId('createClubSubmit').disabled = false; byId('createClubForm').setAttribute('aria-busy', 'false'); }
+});
+byId('clubsContainer').addEventListener('click', async event => {
+  const button = event.target.closest('[data-club-action]');
+  if (!button || button.disabled) return;
+  const clubId = Number(button.dataset.clubId), action = button.dataset.clubAction;
+  if (action === 'feed') { await loadClubFeed(clubId); return; }
+  const card = button.closest('.club-card');
+  if (action === 'ask-leave') { card.querySelector('.club-leave-confirm').hidden = false; card.querySelector('[data-club-action="keep"]').focus(); return; }
+  if (action === 'keep') { card.querySelector('.club-leave-confirm').hidden = true; card.querySelector('[data-club-action="ask-leave"]').focus(); return; }
+  if (!['join', 'leave'].includes(action)) return;
+  if (!currentUser) { authPanel.hidden = false; byId('email').focus(); showMessage('Sign in to join a club.', true); return; }
+  if (action === 'join' && !universityVerified) { byId('universityEmail').focus(); showMessage('Verify your university email to join a club.', true); return; }
+  const owner = currentUser.id, version = clubsVersion;
+  button.disabled = true;
+  button.textContent = action === 'join' ? 'Joining...' : 'Leaving...';
+  try {
+    await request(`/api/clubs/${clubId}/membership`, { method: action === 'join' ? 'POST' : 'DELETE' });
+    if (currentUser?.id !== owner || version !== clubsVersion) return;
+    showMessage(action === 'join' ? 'You joined the club. Event registration is separate.' : 'You left the club. Existing event registrations were kept.');
+    await loadClubs();
+    byId(`club-${clubId}`)?.focus();
+  } catch (error) { if (currentUser?.id === owner && version === clubsVersion) { showMessage(error.message, true); button.disabled = false; button.textContent = action === 'join' ? 'Join club' : 'Confirm leave'; } }
+});
+function closeClubFeed(restoreFocus = false) {
+  const oldId = clubFeedId;
+  clubFeedVersion += 1; clubFeedId = null; clubFeedOffset = 0;
+  byId('clubFeedItems').replaceChildren();
+  byId('clubFeedItems').setAttribute('aria-busy', 'false');
+  byId('clubFeedStatus').textContent = '';
+  byId('clubFeedPanel').hidden = true;
+  if (restoreFocus) (byId(`club-feed-button-${oldId}`) || byId('clubsHeading')).focus();
+}
+async function loadClubFeed(clubId, offset = 0) {
+  const club = loadedClubs.find(row => row.id === clubId);
+  if (!currentUser || !club?.is_member) return;
+  const version = ++clubFeedVersion;
+  clubFeedId = clubId; clubFeedOffset = offset;
+  byId('clubFeedPanel').hidden = false;
+  byId('clubFeedHeading').textContent = `${club.name}: event announcements`;
+  const list = byId('clubFeedItems'); list.replaceChildren(); list.setAttribute('aria-busy', 'true');
+  byId('clubFeedStatus').textContent = 'Loading announcements...';
+  for (const id of ['previousClubFeed', 'nextClubFeed', 'refreshClubFeed']) byId(id).disabled = true;
+  byId('clubFeedPanel').focus();
+  try {
+    const data = await request(`/api/clubs/${clubId}/announcements?offset=${offset}`);
+    if (version !== clubFeedVersion) return;
+    if (!Array.isArray(data.announcements)) throw new Error('Unexpected announcement list');
+    byId('clubFeedStatus').textContent = data.total === 0 ? 'No event announcements yet.' : data.announcements.length ? `Showing ${data.offset + 1}-${data.offset + data.announcements.length} of ${data.total} announcements.` : 'No announcements on this page. Try Previous or Refresh.';
+    list.setAttribute('start', String(data.offset + 1));
+    for (const row of data.announcements) {
+      const item = document.createElement('li');
+      const title = document.createElement('h3'); title.className = 'event-title'; title.textContent = row.eventTitle;
+      const meta = document.createElement('p'); meta.className = 'muted'; meta.textContent = `${formatEventDate(row.eventDate)} · ${row.eventLocation || 'Campus'}`;
+      const message = document.createElement('p'); message.textContent = row.message;
+      const published = document.createElement('p'); published.className = 'muted'; published.textContent = row.publishedAt ? `Published ${formatEventDate(row.publishedAt)}` : 'Published announcement';
+      const note = document.createElement('p'); note.className = 'muted'; note.textContent = row.eventCancelledAt ? 'Event cancelled.' : row.currentClubId !== clubId ? 'Event is no longer linked to this club.' : Date.parse(row.eventDate) <= Date.now() ? 'This event has started.' : '';
+      const link = document.createElement('a'); link.className = 'event-link'; link.href = `#event-${row.eventId}`; link.textContent = 'View event';
+      item.append(title, meta, message, published, note, link); list.appendChild(item);
+    }
+    byId('previousClubFeed').disabled = offset === 0;
+    byId('nextClubFeed').disabled = !data.hasMore;
+  } catch (error) { if (version === clubFeedVersion) byId('clubFeedStatus').textContent = error.message; }
+  finally { if (version === clubFeedVersion) { list.setAttribute('aria-busy', 'false'); byId('refreshClubFeed').disabled = false; } }
+}
+byId('closeClubFeed').addEventListener('click', () => closeClubFeed(true));
+byId('refreshClubFeed').addEventListener('click', () => loadClubFeed(clubFeedId, clubFeedOffset));
+byId('previousClubFeed').addEventListener('click', () => loadClubFeed(clubFeedId, Math.max(0, clubFeedOffset - 20)));
+byId('nextClubFeed').addEventListener('click', () => loadClubFeed(clubFeedId, clubFeedOffset + 20));
+function closeAnnouncement() {
+  announcementVersion += 1; announcementEventId = null;
+  byId('announcementPanel').hidden = true;
+  byId('announcementMessage').value = '';
+  byId('announcementStatus').textContent = '';
+  byId('announcementForm').setAttribute('aria-busy', 'false');
+  byId('publishAnnouncement').disabled = false;
+}
+function beginAnnouncement(eventId) {
+  const event = loadedEvents.find(row => row.id === eventId);
+  if (!universityVerified || !event || event.organizer_id !== currentUser?.id || !loadedClubs.some(club => club.id === event.club_id && club.is_owner)) return;
+  closeAnnouncement(); announcementEventId = eventId;
+  byId('announcementPanel').hidden = false;
+  byId('announcementHeading').textContent = `Announce ${event.title}`;
+  byId('announcementMessage').focus();
+}
+byId('cancelAnnouncement').addEventListener('click', () => { const id = announcementEventId; closeAnnouncement(); byId(`event-${id}`)?.focus(); });
+byId('announcementForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const selected = loadedEvents.find(row => row.id === announcementEventId);
+  if (!selected || !currentUser) return;
+  const version = ++announcementVersion;
+  byId('publishAnnouncement').disabled = true;
+  byId('announcementForm').setAttribute('aria-busy', 'true');
+  byId('announcementStatus').className = 'form-message';
+  byId('announcementStatus').textContent = 'Publishing announcement...';
+  try {
+    await request(`/api/clubs/${selected.club_id}/announcements`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventId: selected.id, message: byId('announcementMessage').value.trim() }) });
+    if (version !== announcementVersion) return;
+    closeAnnouncement(); showMessage('Announcement published in this club’s member feed.');
+    await loadClubFeed(selected.club_id);
+  } catch (error) { if (version === announcementVersion) { byId('announcementStatus').className = 'form-message error'; byId('announcementStatus').textContent = error.message; } }
+  finally { if (version === announcementVersion) { byId('publishAnnouncement').disabled = false; byId('announcementForm').setAttribute('aria-busy', 'false'); } }
+});
+
 async function loadEvents() {
   const version = ++eventsVersion;
   closeAttendees();
+  closeAnnouncement();
   resetRecommendations();
   const params = new URLSearchParams();
   const q = byId('eventSearch').value.trim();
@@ -321,7 +517,7 @@ async function loadEvents() {
       return `<article class="event-card" id="event-${Number(event.id)}" tabindex="-1"><div>
         <h3 class="event-title">${escapeHtml(event.title)}</h3>
         <div class="event-meta"><div>${escapeHtml(formatEventDate(event.date))}</div><div>${escapeHtml(event.location || 'Campus')}</div></div>
-        <p class="event-desc">${escapeHtml(event.description || '')}</p>${cancelled ? '<p class="error">Event cancelled. Registration is closed.</p>' : ''}${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
+        <p class="event-desc">${escapeHtml(event.description || '')}</p>${event.club_id ? `<p class="muted">Club: ${escapeHtml(loadedClubs.find(club => club.id === event.club_id)?.name || 'Campus club')}</p>` : ''}${cancelled ? '<p class="error">Event cancelled. Registration is closed.</p>' : ''}${currentUser && event.organizer_id === currentUser.id ? '<p class="muted">Organized by you</p>' : ''}</div><div>
         <span class="capacity-badge ${full ? 'full' : ''}">Registrations: ${Number(event.registration_count)} / ${Number(event.capacity)} ${full ? '(FULL)' : ''}</span><br>
         <button class="btn-register" data-event-id="${Number(event.id)}" ${cancelled || registered || full || !upcoming ? 'disabled' : ''}>${buttonText}</button>
         ${registered && !cancelled ? `<div class="registration-actions">
@@ -340,6 +536,7 @@ async function loadEvents() {
         ${currentUser && event.organizer_id === currentUser.id ? `<div class="manage-actions"><button id="attendee-button-${Number(event.id)}" type="button" data-action="view-attendees" data-event-id="${Number(event.id)}">View registrations</button></div>` : ''}
         ${canManage ? `<div class="manage-actions">
           ${universityVerified ? `<button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>` : ''}
+          ${universityVerified && loadedClubs.some(club => club.id === event.club_id && club.is_owner) ? `<button type="button" data-action="announce-event" data-event-id="${Number(event.id)}">Announce to club</button>` : ''}
           <button type="button" class="danger" data-action="ask-cancel" data-event-id="${Number(event.id)}">Cancel event</button>
         </div>
         <div class="cancel-confirm" role="group" aria-label="Confirm event cancellation" hidden>
@@ -445,6 +642,7 @@ eventsContainer.addEventListener('click', async (event) => {
     const action = actionButton.dataset.action;
     if (action === 'view-attendees') await showAttendees(eventId);
     if (action === 'edit') editEvent(eventId);
+    if (action === 'announce-event') beginAnnouncement(eventId);
     if (action === 'ask-cancel') {
       const registrationConfirm = card.querySelector('.registration-confirm');
       if (registrationConfirm) registrationConfirm.hidden = true;
@@ -584,7 +782,7 @@ function renderRecommendations(data) {
 
 byId('recommendationInterests').addEventListener('input', resetRecommendations);
 byId('useRegistrationHistory').addEventListener('change', resetRecommendations);
-byId('recommendationsResult').addEventListener('click', async event => {
+async function revealEventLink(event) {
   const link = event.target.closest('a.event-link');
   if (link) {
     event.preventDefault();
@@ -597,7 +795,9 @@ byId('recommendationsResult').addEventListener('click', async event => {
     }
     byId(targetId)?.focus();
   }
-});
+}
+byId('recommendationsResult').addEventListener('click', revealEventLink);
+byId('clubFeedItems').addEventListener('click', revealEventLink);
 byId('recommendationForm').addEventListener('submit', async event => {
   event.preventDefault();
   const interests = byId('recommendationInterests').value.split(',').map(value => value.trim()).filter(Boolean);
@@ -673,4 +873,5 @@ if (new URLSearchParams(window.location.search).get('login') === 'failed') {
   authMessage.textContent = 'Google sign-in failed. Try again or sign in with email and password.';
 }
 await checkAuth();
+await loadClubs();
 await loadEvents();

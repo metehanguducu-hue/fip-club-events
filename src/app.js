@@ -6,6 +6,7 @@ import eventRouter from './routes/events.js';
 import authRouter from './routes/auth.js';
 import path from 'node:path';
 import { createUniversityRouter } from './routes/university.js';
+import clubRouter from './routes/clubs.js';
 
 export function createApp(options = {}) {
   const app = express();
@@ -34,6 +35,7 @@ export function createApp(options = {}) {
 
   app.use('/auth/university', createUniversityRouter(options.sendVerificationEmail));
   app.use('/auth', authRouter);
+  app.use('/api/clubs', clubRouter);
   app.use('/api', eventRouter);
 
   return app;
