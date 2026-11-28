@@ -1,5 +1,6 @@
 import { requireUniversityVerification } from './universityService.js';
-import { getRegisteredEventIds, deleteRegistration } from '../db/registrationRepository.js';
+import { getRegisteredEventIds, deleteRegistration, listEventAttendees } from '../db/registrationRepository.js';
+import { filterEvents } from './eventDiscoveryService.js';
 import { insertEvent, listEvents, findEvent, saveEvent, markEventCancelled, withEventTransaction, hasRegistration, insertRegistration } from '../db/eventRepository.js';
 import { findSafeUserById } from '../db/userRepository.js';
 
@@ -90,9 +91,10 @@ function registrationDeadline(event) {
   return Date.parse(event.date) - 24 * 60 * 60 * 1000;
 }
 
-export function getEventsForUser(userId = null, now = Date.now()) {
+export function getEventsForUser(userId = null, now = Date.now(), filters = {}) {
+  if (filters?.view && filters.view !== 'all') requireActor(userId);
   const registeredIds = new Set(userId == null ? [] : getRegisteredEventIds(userId));
-  return getEvents().map(event => {
+  const events = getEvents().map(event => {
     const registered = registeredIds.has(event.id);
     const deadline = registrationDeadline(event);
     return {
@@ -103,6 +105,20 @@ export function getEventsForUser(userId = null, now = Date.now()) {
         ? new Date(deadline).toISOString() : null
     };
   });
+  return filterEvents(events, filters, userId, now);
+}
+
+export function getEventAttendees(userId, eventId, offset = 0) {
+  const event = ownedEvent(userId, eventId);
+  if (typeof offset === 'string' && /^(0|[1-9]\d{0,6})$/.test(offset)) offset = Number(offset);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) throw eventError('Invalid attendee page');
+  const limit = 50;
+  const attendees = listEventAttendees(eventId, limit, offset).map(row => ({
+    // Some legacy accounts use their email as a display name. Do not expose it in a roster.
+    name: typeof row.name === 'string' && row.name.trim() && !row.name.includes('@') ? row.name.trim().slice(0, 100) : 'Student',
+    registeredAt: row.registeredAt
+  }));
+  return { eventId, total: event.registration_count, offset, limit, hasMore: offset + attendees.length < event.registration_count, attendees };
 }
 
 export function getEvents() {

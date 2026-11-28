@@ -1,5 +1,5 @@
 import express from 'express';
-import { registerUserForEvent, cancelEventRegistration, getEventsForUser, getEventById, createEvent, updateEvent, cancelEvent } from '../services/eventService.js';
+import { registerUserForEvent, cancelEventRegistration, getEventsForUser, getEventById, createEvent, updateEvent, cancelEvent, getEventAttendees } from '../services/eventService.js';
 import { getRecommendations } from '../services/recommendation.js';
 
 const router = express.Router();
@@ -14,11 +14,12 @@ function authenticateUser(req, res, next) {
 
 router.get('/events', (req, res) => {
   try {
-    const events = getEventsForUser(req.user?.id);
+    const events = getEventsForUser(req.user?.id, Date.now(), { q: req.query.q, status: req.query.status, view: req.query.view });
     // The response includes the current user's registration state.
     res.set('Cache-Control', 'private, no-store').json(events);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = err.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not load events' : err.message });
   }
 });
 
@@ -49,6 +50,16 @@ router.post('/events/:id/cancel', authenticateUser, (req, res) => {
   } catch (error) {
     const status = error.status || 500;
     res.status(status).json({ error: status === 500 ? 'Could not cancel event' : error.message });
+  }
+});
+
+router.get('/events/:id/attendees', authenticateUser, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    res.json(getEventAttendees(req.user.id, Number(req.params.id), req.query.offset));
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not load attendees' : error.message });
   }
 });
 

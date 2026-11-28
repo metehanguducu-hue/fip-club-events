@@ -44,7 +44,7 @@ Club events
 - Screens:
   1. **Events Dashboard:** Browse, search, and filter upcoming club events.
   2. **Event Details & Registration Screen:** View full event description, location, organizer, capacity status, and register/cancel attendance.
-  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Attendee lists remain a subsequent slice.
+  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Organizers can inspect paginated registrations (names and registration times) for their own events, including past/cancelled events; this is not checked-in attendance.
   4. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
 
 ## Architecture
@@ -92,8 +92,15 @@ Club events
 - [AC-38] A signed-in user may opt in to local personalization from their own latest 20 valid past event registrations. Body IDs/history cannot impersonate another account. Disabled history is not read. Provider input remains identical to the interest-only request. Final choices remain fresh, available events from the original 30-candidate pool, with at most three cards and honest empty/unavailable/source labels. The same service behavior applies to HTTP and MCP.
 - [AC-39] If the configured application port is occupied, startup exits unsuccessfully and reports the listen error without printing a successful-start message or secrets.
 
+### Slice 10: Event discovery and organizer registrations
+
+- [AC-40] Public event discovery supports a literal case-insensitive, Unicode-normalized search across title/description/location and status filters all/upcoming/available/full/past/cancelled. Upcoming/available/full exclude cancelled and unparseable-date events; past includes the exact start. Personal registered/organized views require the session actor; request IDs cannot select another account. Filters compose, preserve existing order, return a useful empty state, and reset safely on logout. A recommendation link can reveal an event hidden by dashboard filters.
+- [AC-41] Only the stored event organizer can read registrations through GET /api/events/:id/attendees. Service checks apply to direct callers too. Return pages of 50 names/UTC registration times, a count and navigation metadata; never return email fields, user IDs, credentials or university proof. Empty/email-like legacy display names become Student. Anonymous/other-owner requests receive 401/403; malformed IDs/pages receive 400 and unknown events 404. Read-only inspection works for past/cancelled events. Reload reflects cancellation. The dashboard clears private rows on close, reload and logout; delayed responses cannot restore a closed/previous-account list. A registration is not evidence of physical attendance.
+
 ## Traceability
 | Criterion | Test |
+| AC-40 | `src/services/eventDiscovery.test.js`, `src/routes/eventDiscovery.test.js`, `src/public/app.test.js` |
+| AC-41 | `src/services/eventDiscovery.test.js`, `src/routes/eventDiscovery.test.js`, `src/public/app.test.js` |
 | --- | --- |
 | AC-38 | `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js`, `src/public/app.test.js`, `mcp-server/project.test.js` |
 | AC-39 | `src/test/server-startup.test.js` |
@@ -217,7 +224,7 @@ Local post-fix verification: 80 tests pass, service lines/branches/functions rem
 - [AC-37] Existing Gmail/local sign-in and IDs are preserved. A signed-in account proves ownership of its exact @tu-sofia.bg address through a delivered, expiring, account-bound code. Anonymous/forged identities, wrong domains, malformed/expired/replaced/locked codes and failed delivery cannot verify an account. A university address cannot verify two accounts. Shared services enforce eligibility for create/edit/register and both new/existing MCP access; existing cancellations preserve their ownership/cutoff rules.
 - Migration 004 adds separate proof/challenge tables; 001–003 remain unchanged. Existing accounts are not silently marked verified. Existing events/attendance are retained.
 - Nodemailer 10.6.1 sends plain-text verification mail through Gmail TLS SMTP using private runtime-only SMTP_USER and SMTP_APP_PASSWORD. No Google OAuth scope changes are made. Tests use fake mail and never contact Gmail.
-- Real Gmail-to-university inbox delivery, confirmation, re-login and the user-requested proof correction to the real Google account were subsequently verified in Codespaces. Commit 97f2211 passed all four remote CI jobs. The later history update still needs its own user-side and remote checks.
+- Real Gmail-to-university inbox delivery, confirmation, re-login and the user-requested proof correction to the real Google account were subsequently verified in Codespaces. Commit 97f2211 passed all four remote CI jobs. The later history commit acc5a1d also passed all four remote CI jobs; user screenshots verified both normal and empty-history recommendation states.
 
 ## History scope and privacy — 28 November 2026
 

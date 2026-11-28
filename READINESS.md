@@ -6,8 +6,8 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 
 | Area | Evidence | Boundary |
 | --- | --- | --- |
-| Automated behavior | University commit 97f2211: 92 tests passed in Codespaces and remote CI; history update tested locally separately | Provider tests are offline; personal understanding is separate |
-| Coverage | Services 100% lines/branches/functions; pushed university update overall 90.05/88.92/94.58 | Dashboard uses a DOM harness, not a rendered browser |
+| Automated behavior | History commit acc5a1d: 106 tests passed in Codespaces and remote CI; subsequent discovery slice tested separately | Provider tests are offline; personal understanding is separate |
+| Coverage | Services 100% lines/branches/functions; pushed history update overall 90.76/90.90/95.21 | Dashboard uses a DOM harness, not a rendered browser |
 | MCP | Local legacy checker 12/12 plus real project subprocess tests; user token issue/revoke screenshots | Legacy checker alone is insufficient evidence of authorization |
 | Google sign-in | User signed out and signed in successfully | Credentials remain private; production redirect URL still depends on deployment |
 | Grounded AI | User screenshot of a real eligible campus-event match/reason | Past-registration matching is implemented locally in the subsequent update; actual checked-in attendance is not recorded |
@@ -20,11 +20,11 @@ This is the current evidence ledger. It is not a full hand-in certificate or an 
 | ID | Priority | Finding | Next action |
 | --- | --- | --- | --- |
 | RD-1 | Verified | Real university-inbox delivery and confirmation succeeded; proof persisted on re-login and was corrected from the separate test account to the real Google account | Commit 97f2211 passed all four remote CI jobs; keep runtime sender settings private |
-| RD-2 | Local implementation; delivery pending | Opt-in past-registration topic matching is implemented/tested locally, after AI/fallback and without sending history to Gemini | Verify the checkbox/empty-history path in Codespaces and remote CI. Do not claim actual attendance, which is not stored |
+| RD-2 | Verified within stated scope | User screenshots verified checkbox and empty-history state; acc5a1d passed all four remote CI jobs | Nonempty-history selection has offline service/API/MCP tests; no actual attendance claim |
 | RD-3 | Verified | Registration rejects exact-start, past and unparseable dates in the shared service; old registrations remain | User browser screenshot and CI for f310e54 verified |
-| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached 97f2211 and all four CI jobs passed | Verify CI after the history patch and establish required deployment; record only a verified URL |
+| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached acc5a1d and all four CI jobs passed | Verify CI after the discovery patch and establish required deployment; record only a verified URL |
 | RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
-| RD-6 | Feature scope | Search/filter controls, attendee list, membership and broadcast features are not implemented although some are mentioned in broad goals/screens | Separate required scope from future work without rewriting requirements just to hide omissions |
+| RD-6 | Feature scope | Search/filter controls and owner-only registration lists are locally implemented in the discovery slice, delivery pending; membership/broadcasts and confirmed check-in are not implemented | Separate required scope from future work without rewriting requirements just to hide omissions |
 | RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
 | RD-8 | Evidence completeness | User-specific defence practice, real usage figures and final commit/remote check history remain unverified | Rehearse explanations; retain actual records rather than inventing statistics, commits or peer review |
 
@@ -34,7 +34,7 @@ The Codespaces 3001 page is a development preview. Successful Docker build and l
 
 ## Next verification sequence
 
-1. Apply/test the local history update and verify the signed-in/empty-history interface.
+1. Apply/test the discovery/roster update; verify filtering and owner-only empty/populated lists in Codespaces.
 2. Inspect the exact source diff and run CI for the new commit.
 3. Keep the distinction between historical registration and confirmed attendance explicit; resolve the remaining broader club/organizer scope.
 4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
@@ -61,3 +61,11 @@ Local extracted-source structural audit: Exercise 2 passed 32/32. The complete l
 - The history update has local behavior/coverage evidence recorded in HISTORY-RECOMMENDATIONS-UPDATE.md; its user-side checks and remote CI are still pending. Rendered-browser mobile/keyboard/contrast checks, public deployment and the rest of the declared feature scope remain open.
 
 History update local evidence: 106/106 tests, services 100/100/100, overall 90.76/90.90/95.21, MCP 12/12, SPEC 32/32. Codespaces/browser and remote CI for this patch remain pending; actual rendered-browser checks are blocked locally by the missing browser binary.
+
+## Verified history delivery and next slice
+
+The user applied/tested the history patch, signed in with the real Google account, demonstrated interest-only results and then the selected history checkbox with the honest no-past-registration message. This is expected because the separate test account retains its own old registrations. FIP main acc5a1d340e6a383fdf67df60bb4a9a745457ecc passed CI https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46179672800 : 106/106 tests, services 100/100/100, overall 90.76/90.90/95.21, MCP/spec and Docker build. This supersedes older pending-history statements above.
+
+Discovery/roster implementation is a new, read-only slice with its own guarded installer and offline verification. Codespaces application, actual rendered UI/mobile/keyboard checks and a new remote CI run are pending. Membership/broadcasts, confirmed attendance, public deployment, volume-replacement persistence and defence rehearsal remain open.
+
+Discovery slice local verification: 116/116 tests; services 100% lines/branches/functions; overall 92.86% lines, 91.82% branches, 96.08% functions; MCP 12/12; SPEC structure 32/32. Temporary DBs/fake delivery/provider only. Actual Codespaces/rendered UI and a new remote run remain pending.

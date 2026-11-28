@@ -12,6 +12,10 @@ let editingEventId = null;
 let loadedEvents = [];
 let recommendationVersion = 0;
 let mcpToken = null;
+let eventsVersion = 0;
+let attendeesVersion = 0;
+let attendeesEventId = null;
+let attendeesOffset = 0;
 
 function showMessage(text, isError = false) {
   byId('notification').textContent = text;
@@ -26,8 +30,12 @@ async function request(url, options = {}) {
 }
 
 function renderAuth(user) {
+  eventsVersion += 1;
+  closeAttendees();
   resetRecommendations();
   currentUser = user;
+  byId('eventView').value = 'all';
+  byId('eventView').disabled = !user;
   byId('useRegistrationHistory').checked = false;
   byId('useRegistrationHistory').disabled = !user;
   byId('historyHelp').textContent = user
@@ -280,14 +288,27 @@ function escapeHtml(value) {
 }
 
 async function loadEvents() {
+  const version = ++eventsVersion;
+  closeAttendees();
   resetRecommendations();
+  const params = new URLSearchParams();
+  const q = byId('eventSearch').value.trim();
+  const status = byId('eventStatus').value || 'all';
+  const view = byId('eventView').value || 'all';
+  if (q) params.set('q', q);
+  if (status !== 'all') params.set('status', status);
+  if (view !== 'all') params.set('view', view);
+  byId('applyEventFilters').disabled = true;
+  byId('eventResultsStatus').textContent = 'Finding events...';
   eventsContainer.setAttribute('aria-busy', 'true');
   eventsContainer.textContent = 'Loading events...';
   try {
-    const events = await request('/api/events');
+    const events = await request(`/api/events${params.size ? '?' + params.toString() : ''}`);
+    if (version !== eventsVersion) return;
     if (!Array.isArray(events)) throw new Error('Unexpected event list');
     loadedEvents = events;
-    if (!events.length) { eventsContainer.textContent = 'No events found.'; return; }
+    byId('eventResultsStatus').textContent = `${events.length} event${events.length === 1 ? '' : 's'} found.`;
+    if (!events.length) { eventsContainer.textContent = 'No events match these filters. Try another search or clear the filters.'; return; }
     eventsContainer.innerHTML = events.map((event) => {
       const full = event.registration_count >= event.capacity;
       const registered = event.is_registered === true;
@@ -316,6 +337,7 @@ async function loadEvents() {
             <button type="button" data-action="keep-registration">Keep my place</button>
           </div>
         </div>` : ''}
+        ${currentUser && event.organizer_id === currentUser.id ? `<div class="manage-actions"><button id="attendee-button-${Number(event.id)}" type="button" data-action="view-attendees" data-event-id="${Number(event.id)}">View registrations</button></div>` : ''}
         ${canManage ? `<div class="manage-actions">
           ${universityVerified ? `<button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>` : ''}
           <button type="button" class="danger" data-action="ask-cancel" data-event-id="${Number(event.id)}">Cancel event</button>
@@ -329,9 +351,91 @@ async function loadEvents() {
         </div>` : ''}
         </div></article>`;
     }).join('');
-  } catch { eventsContainer.textContent = 'Could not load events. Refresh the page to try again.'; }
-  finally { eventsContainer.setAttribute('aria-busy', 'false'); }
+  } catch (error) {
+    if (version === eventsVersion) {
+      loadedEvents = [];
+      eventsContainer.textContent = 'Could not load events. Try Find events again.';
+      byId('eventResultsStatus').textContent = error.message;
+    }
+  } finally {
+    if (version === eventsVersion) {
+      eventsContainer.setAttribute('aria-busy', 'false');
+      byId('applyEventFilters').disabled = false;
+    }
+  }
 }
+
+byId('eventFilters').addEventListener('submit', async event => { event.preventDefault(); await loadEvents(); });
+byId('clearEventFilters').addEventListener('click', async () => {
+  byId('eventSearch').value = '';
+  byId('eventStatus').value = 'all';
+  byId('eventView').value = 'all';
+  await loadEvents();
+  byId('eventSearch').focus();
+});
+
+function closeAttendees(restoreFocus = false) {
+  const previousId = attendeesEventId;
+  attendeesVersion += 1;
+  attendeesEventId = null;
+  attendeesOffset = 0;
+  byId('attendeesList').replaceChildren();
+  byId('attendeesStatus').textContent = '';
+  byId('attendeesPanel').hidden = true;
+  byId('attendeesList').setAttribute('aria-busy', 'false');
+  if (restoreFocus) (byId(`attendee-button-${previousId}`) || byId('eventsTitle')).focus();
+}
+
+async function showAttendees(eventId, offset = 0) {
+  const event = loadedEvents.find(item => item.id === eventId);
+  if (!currentUser || !event || event.organizer_id !== currentUser.id) return;
+  const version = ++attendeesVersion;
+  attendeesEventId = eventId;
+  attendeesOffset = offset;
+  const panel = byId('attendeesPanel');
+  const list = byId('attendeesList');
+  panel.hidden = false;
+  byId('attendeesHeading').textContent = `Registrations for ${event.title}`;
+  list.replaceChildren();
+  list.setAttribute('aria-busy', 'true');
+  byId('attendeesStatus').textContent = 'Loading registrations...';
+  byId('previousAttendees').disabled = true;
+  byId('nextAttendees').disabled = true;
+  byId('refreshAttendees').disabled = true;
+  panel.focus();
+  try {
+    const data = await request(`/api/events/${eventId}/attendees?offset=${offset}`);
+    if (version !== attendeesVersion) return;
+    if (!Array.isArray(data.attendees)) throw new Error('Unexpected attendee list');
+    byId('attendeesStatus').textContent = data.total === 0 ? 'No registrations yet.'
+      : data.attendees.length ? `Showing ${data.offset + 1}-${data.offset + data.attendees.length} of ${data.total} registrations.`
+      : 'No registrations on this page. Try the previous page or refresh.';
+    list.setAttribute('start', String(data.offset + 1));
+    for (const attendee of data.attendees) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = attendee.name;
+      const date = document.createElement('div');
+      date.className = 'muted';
+      date.textContent = attendee.registeredAt ? `Registered ${formatEventDate(attendee.registeredAt)}` : 'Registration time unavailable';
+      item.append(name, date);
+      list.appendChild(item);
+    }
+    byId('previousAttendees').disabled = offset === 0;
+    byId('nextAttendees').disabled = !data.hasMore;
+  } catch (error) {
+    if (version === attendeesVersion) byId('attendeesStatus').textContent = error.message;
+  } finally {
+    if (version === attendeesVersion) {
+      list.setAttribute('aria-busy', 'false');
+      byId('refreshAttendees').disabled = false;
+    }
+  }
+}
+byId('closeAttendees').addEventListener('click', () => closeAttendees(true));
+byId('refreshAttendees').addEventListener('click', () => showAttendees(attendeesEventId, attendeesOffset));
+byId('previousAttendees').addEventListener('click', () => showAttendees(attendeesEventId, Math.max(0, attendeesOffset - 50)));
+byId('nextAttendees').addEventListener('click', () => showAttendees(attendeesEventId, attendeesOffset + 50));
 
 eventsContainer.addEventListener('click', async (event) => {
   const actionButton = event.target.closest('[data-action]');
@@ -339,6 +443,7 @@ eventsContainer.addEventListener('click', async (event) => {
     const card = actionButton.closest('.event-card');
     const eventId = Number(actionButton.dataset.eventId);
     const action = actionButton.dataset.action;
+    if (action === 'view-attendees') await showAttendees(eventId);
     if (action === 'edit') editEvent(eventId);
     if (action === 'ask-cancel') {
       const registrationConfirm = card.querySelector('.registration-confirm');
@@ -479,9 +584,19 @@ function renderRecommendations(data) {
 
 byId('recommendationInterests').addEventListener('input', resetRecommendations);
 byId('useRegistrationHistory').addEventListener('change', resetRecommendations);
-byId('recommendationsResult').addEventListener('click', event => {
+byId('recommendationsResult').addEventListener('click', async event => {
   const link = event.target.closest('a.event-link');
-  if (link) document.getElementById(link.getAttribute('href').slice(1))?.focus();
+  if (link) {
+    event.preventDefault();
+    const targetId = link.getAttribute('href').slice(1);
+    if (!byId(targetId)) {
+      byId('eventSearch').value = '';
+      byId('eventStatus').value = 'all';
+      byId('eventView').value = 'all';
+      await loadEvents();
+    }
+    byId(targetId)?.focus();
+  }
 });
 byId('recommendationForm').addEventListener('submit', async event => {
   event.preventDefault();

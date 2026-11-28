@@ -158,3 +158,106 @@ test('[AC-38] Actual dashboard opts in to private history, reports empty/unavail
  by('useRegistrationHistory').checked=true;await fire('logoutBtn');assert.equal(by('useRegistrationHistory').checked,false);assert.equal(by('useRegistrationHistory').disabled,true);assert.match(by('historyHelp').textContent,/Sign in/);
  assert.match(by('recommendationsResult').textContent,/Choose/);
 });
+
+test('[AC-40] [AC-41] Dashboard searches on the server and renders private paginated rosters safely with loading, empty, retry and close states', async () => {
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ for(const id of ['eventSearch','eventStatus','eventView']) assert.match(html,new RegExp('label for="'+id+'"'));
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ const own={id:1,title:'My <robotics> workshop',description:'',date:'2035-01-01T12:00:00Z',capacity:100,registration_count:53,organizer_id:7};
+ const past={...own,id:2,date:'2000-01-01T00:00:00Z'},cancelled={...own,id:3,cancelled_at:'cancelled'},other={...own,id:4,organizer_id:8};
+ let user={id:7,name:'Owner'},rosterMode='full',lastUrl,failEvents=false,blockRoster=false,resolveRoster;
+ const calls=[];
+ const fetch=async(url,options={})=>{
+  calls.push(url);let data={},ok=true;
+  if(url==='/auth/me')data={user};
+  else if(url==='/auth/university')data={verified:true,email:'student@tu-sofia.bg'};
+  else if(url==='/auth/logout')user=null;
+  else if(url.startsWith('/api/events/')){
+   if(blockRoster)await new Promise(resolve=>{resolveRoster=resolve;});
+   const offset=Number(new URLSearchParams(url.split('?')[1]).get('offset'));
+   if(rosterMode==='error'){ok=false;data={error:'Could not load attendees'};}
+   else data={total:rosterMode==='empty'?0:53,offset,limit:50,hasMore:offset===0,attendees:rosterMode==='empty'?[]:[{name:'<img src=x onerror=alert(1)>',registeredAt:offset?'':'2029-12-01T12:00:00Z'}]};
+  }else if(url.startsWith('/api/events')){
+   lastUrl=url;
+   if(failEvents){ok=false;data={error:'Search failed'};}
+   else data=url.includes('q=missing')?[]:[own,past,cancelled,other];
+  }
+  return{ok,json:async()=>data};
+ };
+ const context=vm.createContext({document:{getElementById:id=>by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const fire=async(id,type='click',extra={})=>by(id).listeners.get(type)({preventDefault(){},...extra});
+ const roster=async id=>{
+  const action={disabled:false,dataset:{eventId:String(id),action:'view-attendees'},closest:()=>({})};
+  await fire('eventsContainer','click',{target:{closest:selector=>selector==='[data-action]'?action:null}});
+ };
+ for(const id of [1,2,3])assert.match(by('eventsContainer').innerHTML,new RegExp('id="attendee-button-'+id+'"'));
+ assert.doesNotMatch(by('eventsContainer').innerHTML,/id="attendee-button-4"/);
+ assert.equal(by('eventView').disabled,false);
+ by('eventSearch').value='C++ & AI';by('eventStatus').value='available';by('eventView').value='organized';
+ await fire('eventFilters','submit');assert.equal(lastUrl,'/api/events?q=C%2B%2B+%26+AI&status=available&view=organized');
+ assert.match(by('eventResultsStatus').textContent,/4 events/);assert.equal(by('applyEventFilters').disabled,false);
+ await roster(1);assert.equal(by('attendeesPanel').hidden,false);assert.equal(by('attendeesPanel').focused,true);
+ assert.match(by('attendeesHeading').textContent,/My <robotics>/);assert.match(by('attendeesList').textContent,/<img src=x/);assert.equal(by('attendeesList').innerHTML,'');
+ assert.match(by('attendeesStatus').textContent,/Showing 1-1 of 53/);assert.equal(by('nextAttendees').disabled,false);
+ await fire('nextAttendees');assert.match(calls.at(-1),/offset=50/);assert.equal(by('previousAttendees').disabled,false);assert.equal(by('nextAttendees').disabled,true);
+ assert.match(by('attendeesList').textContent,/Registration time unavailable/);
+ await fire('previousAttendees');assert.match(calls.at(-1),/offset=0/);
+ rosterMode='empty';await fire('refreshAttendees');assert.match(by('attendeesStatus').textContent,/No registrations yet/);
+ rosterMode='error';await fire('refreshAttendees');assert.match(by('attendeesStatus').textContent,/Could not load attendees/);assert.equal(by('refreshAttendees').disabled,false);
+ await fire('closeAttendees');assert.equal(by('attendeesPanel').hidden,true);assert.equal(by('eventsTitle').focused,true);assert.equal(by('attendeesList').textContent,'');
+ await roster(4);assert.equal(by('attendeesPanel').hidden,true,'Another organizer cannot open a roster through delegated UI actions');
+ by('eventSearch').value='missing';await fire('eventFilters','submit');assert.match(by('eventsContainer').textContent,/No events match/);assert.match(by('eventResultsStatus').textContent,/0 events/);
+ await fire('clearEventFilters');assert.equal(lastUrl,'/api/events');assert.equal(by('eventSearch').focused,true);
+ failEvents=true;await fire('eventFilters','submit');assert.match(by('eventResultsStatus').textContent,/Search failed/);assert.equal(by('applyEventFilters').disabled,false);
+ failEvents=false;await fire('clearEventFilters');
+ rosterMode='full';blockRoster=true;const pending=roster(1);assert.match(by('attendeesStatus').textContent,/Loading/);
+ await fire('closeAttendees');resolveRoster();await pending;assert.equal(by('attendeesPanel').hidden,true);assert.equal(by('attendeesList').textContent,'');
+ blockRoster=false;await roster(1);await fire('logoutBtn');assert.equal(by('attendeesPanel').hidden,true);assert.equal(by('attendeesList').textContent,'');assert.equal(by('eventView').disabled,true);assert.equal(by('eventView').value,'all');
+ assert.doesNotMatch(by('eventsContainer').innerHTML,/data-action="view-attendees"/);
+});
+
+test('[AC-40] [AC-41] Late filter/roster responses cannot replace a newer search or disclose a previous account roster',async()=>{
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ let user={id:7,name:'Owner'},releaseSearch,releaseRoster;
+ const sample={id:1,title:'Initial',date:'2035-01-01T00:00:00Z',capacity:5,registration_count:1,organizer_id:7};
+ const fetch=async(url)=>{
+  let data={};
+  if(url==='/auth/me')data={user};
+  else if(url==='/auth/university')data={verified:true,email:'student@tu-sofia.bg'};
+  else if(url==='/auth/logout')user=null;
+  else if(url.startsWith('/api/events/')){await new Promise(resolve=>{releaseRoster=resolve;});data={total:1,offset:0,hasMore:false,attendees:[{name:'PRIVATE previous roster'}]};}
+  else if(url.startsWith('/api/events')){
+   if(url.includes('q=old'))await new Promise(resolve=>{releaseSearch=resolve;});
+   data=[{...sample,title:url.includes('q=new')?'New result':url.includes('q=old')?'Old result':'Initial'}];
+  }
+  return{ok:true,json:async()=>data};
+ };
+ const context=vm.createContext({document:{getElementById:id=>by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const fire=(id,type='click',extra={})=>by(id).listeners.get(type)({preventDefault(){},...extra});
+ by('eventSearch').value='old';const old=fire('eventFilters','submit');by('eventSearch').value='new';await fire('eventFilters','submit');releaseSearch();await old;
+ assert.match(by('eventsContainer').innerHTML,/New result/);assert.doesNotMatch(by('eventsContainer').innerHTML,/Old result/);
+ const action={disabled:false,dataset:{eventId:'1',action:'view-attendees'},closest:()=>({})};
+ const roster=fire('eventsContainer','click',{target:{closest:()=>action}});
+ await fire('logoutBtn');releaseRoster();await roster;assert.equal(by('attendeesPanel').hidden,true);assert.doesNotMatch(by('attendeesList').textContent,/PRIVATE/);
+});
+
+test('[AC-40] Recommendation links clear filters when needed so the selected campus event can receive focus',async()=>{
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element()]));const by=id=>elements.get(id);
+ const card=new Element();let visible=false,loaded=0;
+ const fetch=async url=>({ok:true,json:async()=>url==='/auth/me'?{user:null}:url.startsWith('/api/events')?(loaded++,loaded>1?visible=true:null,[]):{}});
+ const context=vm.createContext({document:{getElementById:id=>id==='event-99'?(visible?card:null):by(id),createElement:()=>new Element()},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file}).runInContext(context);
+ const handler=by('recommendationsResult').listeners.get('click');let prevented=0;
+ by('eventSearch').value='unrelated';by('eventStatus').value='past';
+ const link={getAttribute:()=> '#event-99'};
+ await handler({preventDefault(){prevented++;},target:{closest:()=>link}});
+ assert.equal(by('eventSearch').value,'');assert.equal(by('eventStatus').value,'all');assert.equal(card.focused,true);assert.equal(prevented,1);
+ await handler({preventDefault(){prevented++;},target:{closest:()=>link}});assert.equal(loaded,2);
+ await handler({target:{closest:()=>null}});
+});

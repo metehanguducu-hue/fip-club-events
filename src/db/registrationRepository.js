@@ -10,6 +10,15 @@ export function deleteRegistration(userId, eventId) {
     .run(userId, eventId).changes;
 }
 
+export function listEventAttendees(eventId, limit, offset) {
+  return getDb().prepare(`
+    SELECT u.name,
+      strftime('%Y-%m-%dT%H:%M:%fZ', r.created_at) AS registeredAt
+    FROM registrations r JOIN users u ON u.id = r.user_id
+    WHERE r.event_id = ? ORDER BY r.id ASC LIMIT ? OFFSET ?
+  `).all(eventId, limit, offset);
+}
+
 export function getPastRegisteredEvents(userId, beforeDate, limit) {
   return getDb().prepare(`
     SELECT e.id, e.title, e.description, e.date, e.cancelled_at

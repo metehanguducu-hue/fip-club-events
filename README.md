@@ -67,7 +67,8 @@ HTTP handlers in src/routes and the MCP entry point call src/services. Data acce
 | POST /auth/logout | Logout and corresponding MCP revocation |
 | POST /auth/mcp-token | Issue a token to the signed-in session |
 | POST /auth/mcp-token/revoke | Revoke that session's MCP access |
-| GET /api/events, GET /api/events/:id | Event data; list includes current-user registration flags |
+| GET /api/events, GET /api/events/:id | Event data; list includes current-user registration flags; optional q/status/view filters |
+| GET /api/events/:id/attendees?offset=0 | Stored organizer only; 50 name/time rows per page, private no-store |
 | POST /api/events | Create an event as the current user |
 | PATCH /api/events/:id | Owner updates an active future event |
 | POST /api/events/:id/cancel | Owner cancels an active future event |
@@ -92,3 +93,11 @@ For Gmail sending, enable two-step verification and create a separate app passwo
 After signing in, select **Use my past event registrations** in AI Event Recommendations, then request suggestions. Only the session account's latest 20 valid past registrations are used; a different test/Google account has a different history. New accounts see an honest no-history message. These records stay within Club Events and are not sent to Gemini. The model still receives only the same explicit interests and bounded public upcoming-event list as before.
 
 Local matching runs after AI/fallback and prioritizes explicit interests, then overlap with prior registration topics. It may promote an eligible original candidate that the model did not select; that card is labeled as a past-registration or interest match rather than an AI match. Provider failure keeps a visible fallback banner. Historical registration is a preference signal and does not prove attendance. No new migration, dependency or private setting is required.
+
+## Find events and inspect your registrations list
+
+Use Search events for a literal title/topic/location search, choose an Event status and optionally My registrations or Organized by me, then press Find events (Enter also submits). Clear filters restores the full dashboard. Default All events preserves past/cancelled cards; Upcoming and Places available are explicit filters. Anonymous visitors can search/filter public events, while personal views require sign-in. Dashboard filters do not change Gemini input. View event on a recommendation clears obstructing filters before focusing its campus card.
+
+On an event you organize, View registrations opens a private list with names and registration times, 50 per page. Past and cancelled events keep their list. Refresh after changes; Close list clears it. Addresses/credentials/user IDs are not returned, and email-like legacy display names become Student. The list counts registrations, not checked-in attendees. No CSV/email broadcast, membership management or check-in system is introduced.
+
+History delivery checkpoint: acc5a1d passed all four CI jobs, including 106 tests, both coverage gates and Docker. User screenshots verify the history checkbox and honest no-history state on the real Google account. CI: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46179672800 . The following discovery/roster patch still awaits its own Codespaces/browser and remote verification.

@@ -83,3 +83,6 @@ The user approved university-mailbox verification while preserving Gmail/local l
 
 ## Past-registration personalization — 2026-11-28
 Continuation authorized by the user. Adds opt-in local topic matching after the model/fallback, preserving existing model input and privacy boundary. No dependency, migration, private configuration or coverage-threshold change. Startup now handles Express listen errors instead of reporting a successful start on an occupied port. No remote push is performed by the delivery script.
+
+## Discovery and organizer roster — 2026-11-28
+User authorized this next slice. Public search/status filters and session-owned personal views live in shared services; organizer rosters reuse stored event ownership, return 50 minimal name/time rows per page and never grant access through a supplied user ID. Email-like legacy display names are suppressed. No new dependency, migration, MCP tool, model input, private setting, CI/threshold change or remote push is part of the installer.

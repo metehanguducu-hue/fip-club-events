@@ -21,7 +21,7 @@
     p { margin: 0 0 var(--space-3); }
     main { max-width: 1000px; margin: var(--space-5) auto; padding: 0 var(--space-3); }
     section { margin-bottom: var(--space-5); }
-    button, input, textarea { font: inherit; }
+    button, input, textarea, select { font: inherit; }
     button { min-height: 44px; padding: .625rem 1rem; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); cursor: pointer; }
     button:hover { background: #f1f5f9; }
     button.primary, .btn-register { background: var(--primary); color: white; border-color: var(--primary); }
@@ -34,7 +34,7 @@
     .auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
     form { display: grid; gap: var(--space-3); }
     label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
-    input, textarea { min-width: 0; width: 100%; min-height: 44px; padding: .625rem; border: 1px solid #64748b; border-radius: 6px; background: white; color: var(--text); }
+    input, textarea, select { min-width: 0; width: 100%; min-height: 44px; padding: .625rem; border: 1px solid #64748b; border-radius: 6px; background: white; color: var(--text); }
     textarea { resize: vertical; min-height: 100px; }
     summary { cursor: pointer; font-size: var(--text-xl); font-weight: 600; min-height: 44px; }
     #createEventForm { margin-top: var(--space-3); max-width: 650px; }
@@ -63,10 +63,15 @@
     .history-choice { display: flex; align-items: center; gap: .625rem; min-height: 44px; font-weight: 400; }
     .history-choice input { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; flex: 0 0 auto; accent-color: var(--primary); }
     .event-card:target { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .event-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end; margin-bottom: var(--space-3); }
+    .event-filters > div { min-width: 0; }
+    #attendeesList { padding-left: 1.5rem; overflow-wrap: anywhere; }
+    #attendeesList li { margin-bottom: var(--space-3); }
+    #attendeesHeading { overflow-wrap: anywhere; }
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=history1" type="module"></script>
+  <script src="/app.js?v=discovery1" type="module"></script>
 </head>
 <body>
   <header>
@@ -174,8 +179,50 @@
       <p id="mcpStatus" role="status" aria-live="polite"></p>
     </details>
     <section aria-labelledby="eventsTitle">
-      <h2 id="eventsTitle">Campus Events</h2>
+      <h2 id="eventsTitle" tabindex="-1">Campus Events</h2>
+      <form id="eventFilters" class="panel event-filters" aria-label="Find campus events">
+        <div>
+          <label for="eventSearch">Search events</label>
+          <input id="eventSearch" type="search" maxlength="120" placeholder="Title, topic or location">
+        </div>
+        <div>
+          <label for="eventStatus">Event status</label>
+          <select id="eventStatus">
+            <option value="all">All events</option>
+            <option value="upcoming">Upcoming</option>
+            <option value="available">Places available</option>
+            <option value="full">Full upcoming events</option>
+            <option value="past">Past events</option>
+            <option value="cancelled">Cancelled events</option>
+          </select>
+        </div>
+        <div>
+          <label for="eventView">Show</label>
+          <select id="eventView" disabled>
+            <option value="all">All organizers</option>
+            <option value="registered">My registrations</option>
+            <option value="organized">Organized by me</option>
+          </select>
+        </div>
+        <div class="manage-actions">
+          <button id="applyEventFilters" type="submit">Find events</button>
+          <button id="clearEventFilters" type="button">Clear filters</button>
+        </div>
+      </form>
+      <p id="eventResultsStatus" class="muted" role="status" aria-live="polite"></p>
       <div id="eventsContainer" class="events-grid" aria-busy="true">Loading events...</div>
+    </section>
+    <section id="attendeesPanel" class="panel" aria-labelledby="attendeesHeading" tabindex="-1" hidden>
+      <h2 id="attendeesHeading">Event registrations</h2>
+      <p class="muted">Visible only to this event's organizer. A registration does not confirm attendance.</p>
+      <p id="attendeesStatus" role="status" aria-live="polite"></p>
+      <ol id="attendeesList" aria-label="Registered students"></ol>
+      <div class="manage-actions">
+        <button id="previousAttendees" type="button" disabled>Previous 50</button>
+        <button id="nextAttendees" type="button" disabled>Next 50</button>
+        <button id="refreshAttendees" type="button">Refresh list</button>
+        <button id="closeAttendees" type="button">Close list</button>
+      </div>
     </section>
     <section class="panel" aria-labelledby="recommendationsTitle">
       <h2 id="recommendationsTitle">AI Event Recommendations</h2>
