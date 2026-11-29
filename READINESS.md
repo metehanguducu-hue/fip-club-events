@@ -1,38 +1,48 @@
 # Readiness — 29 November 2026
 
-This ledger separates observed delivery from local implementation. No perfect-software, independent review or final hand-in certificate is claimed.
+This ledger records observed evidence and remaining boundaries. It is not a final grading certificate.
 
-## Verified delivery baseline
+## Delivered application and CI
 
-FIP main daae24efa0ddd4775b87f3e14205001d5e224481: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46187743691
-All four jobs (test, coverage, mcp, spec) passed, including the Docker image build. Logs show 128/128 tests; services 100/100/100; overall 96.53/91.48/97.08. Earlier delivery commits are recorded in AGENT_LOG.md and the slice documents.
+FIP main `615956891bdce80e02310be0bc309c32153ca962`: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46245853845
 
-The user demonstrated real Google sign-in, university inbox delivery/confirmation and retained proof on the real Google account, event ownership/registration/cancellation, a grounded AI result, history checkbox with the honest empty-history state, search/filters/empty organizer roster, club creation/first membership, owned-event affiliation, announcement publication and the member feed. The Google and separate test accounts remain separate; their registrations/events were not merged. University proof was moved once with the user's authorization and private backup; it must not be rerun or copied to simulate a second verified member.
+All four jobs passed (test, coverage, MCP, spec), including the Docker build. Logs show 136/136 tests, services 100% lines/branches/functions, overall 96.84% lines / 92.20% branches / 97.32% functions. No service/coverage gate was lowered. Tests use temporary databases and fake provider/mail transports.
 
-## New attendance implementation — not yet delivered
+The attendance patch was applied and pushed by the user. The real future owner panel showed 0 registrations / 0 check-ins with read-only timing; mark/undo and denial cases have automated evidence, not a fabricated real-attendee demonstration.
 
-136/136 tests; services 100% lines/branches/functions; overall 96.84% lines, 92.20% branches, 97.32% functions.
+## Azure deployment evidence
 
-The 128 previous tests remain, with eight new DB/service/HTTP/actual-dashboard tests. New migration 006 creates no inferred marks and preserves all existing rows in pre-006 upgrade tests. Separate-connection persistence, FK cascade, access forgery, exact start/future/cancelled/invalid-clock rules, reversible/idempotent marks, rollback and private UI races are covered. Tests use temporary data/fake provider/mail, never the user's private database or live credentials. The updater takes consistent private backups outside Git and never runs migrations or pushes. Actual Codespaces execution, real rendered attendance UI and a new commit/CI run remain pending.
+Live URL: https://fip-club-events-273223008.austriaeast.cloudapp.azure.com
 
-## Remaining work
+Single Ubuntu 24.04 x64 VM in Austria East, Standard_B2ats_v2, 64 GiB Premium_LRS OS disk, Azure for Students. Docker image `fip-club-events:6159568` uses the application commit above. Caddy terminates public HTTPS; only 80/443 are published, and SSH is limited to the operator's source IP. Runtime settings/data are private and outside the source/build directory. SQLite is a local persistent-disk bind mount, not a network-share database. No secrets or real database are included in this documentation update.
 
-| Item | Current boundary / next check |
+Observed on 29 November 2026 through user terminal/Safari screenshots:
+
+- Private import checked archive hashes, all 11 table row digests/counts, six migrations, SQLite integrity and foreign keys before startup.
+- Initial copy: 5 users, 4 events, 2 registrations, 1 university proof, 1 club, 1 membership, 1 announcement and 0 check-ins. These are migration-test counts, not adoption/usage metrics. Existing challenge/token rows retained their original expiration, with no new credentials issued by the importer.
+- HTTPS `/health` passed. Google sign-in retained the university proof, club ownership/membership, linked owned event and four event cards. The member announcement and a recommendation with an AI match reason displayed on the Azure hostname.
+- An actual VM reboot was performed. A read-only check confirmed every row digest/count in all 11 tables matched a pre-reboot snapshot. `app` and `proxy` were already running without a manual start command; HTTPS health passed again.
+- A separate earlier Codespaces test checked persistence across actual container restart/replacement. The Azure observation above proves VM-reboot survival; it does not claim that a container replacement was also performed on Azure.
+
+The assistant's web-fetch tool could not open the hostname; public browser evidence comes from the user's Safari screenshots. No independent browser automation is claimed.
+
+## Remaining checks and acknowledged scope
+
+| Item | Current state / boundary |
 | --- | --- |
-| Attendance delivery | Apply guarded patch; test; inspect real owner panel; commit only intended files; verify new CI. No fabricated real attendance. |
-| Attendance meaning | Manual organizer assertion. Registration and Not recorded do not establish absence/presence. No self/QR/bulk check-in. |
-| Full UI | Fresh 380/768/1280 CSS widths, keyboard/focus/contrast and actual assistive technology checks remain open. DOM tests do not prove rendering. |
-| Deployment | course.json liveUrl is empty. Codespaces 3001 is a development preview, not a verified public final deployment. Verify hosting/OAuth runtime URL privately. |
-| Storage | User proved Docker build/startup and /health on port 3002. Named volume is configured; survival across container replacement needs its own check. Local check-in connection test is not container-volume evidence. |
-| Runtime scope | Single SQLite instance and default MemoryStore sessions. Session loss at restart is an acknowledged limitation; no multi-instance claim. |
-| Recommendation scope | Explicit interests plus optional local past-registration matching. Check-ins are separate and not used for ranking; membership matching remains future scope. No private history/attendance/member/messages enter provider input. |
-| Broadcast scope | Member-only retained in-app feed. No external email/push/read receipts. |
-| Final delivery | Reconcile final project requirements, practise defence, verify public deployment and maintain exact evidence. No fabricated partner REVIEW.md, usage figures, real attendance or claim of personal mastery. |
+| Fresh mail delivery on Azure | Retained proof works. A new SMTP challenge/inbox delivery has not been retested from this VM. Do not remove existing proof to simulate this. |
+| MCP on Azure | CI/local protocol and authorization tests passed. Actual production stdio client call has not been demonstrated; no public HTTP MCP server is claimed. |
+| Rendered UI/accessibility | Actual desktop Safari flows observed. Fresh 380/768/1280, keyboard, contrast and assistive-technology checks remain open. DOM tests are not rendering evidence. |
+| Runtime limits | One SQLite instance on one VM; no high availability/multiple writers across replicas. Default MemoryStore sessions disappear at restart. Persisted proof and accounts survive. |
+| Attendance | Owner assertion at/after start; no physical-presence guarantee, inferred absence, QR/self/bulk check-in. Real check-in demonstration remains unperformed. |
+| Recommendations | Explicit interests plus opt-in local past-registration matching. Membership ranking remains future scope. Private history/check-ins/members/messages are not sent to Gemini. |
+| Announcements | Retained member-only in-app feed; no email/push/read receipt. |
+| Costs | Azure for Students credit subscription selected; actual free-usage meters/IP charges still need checking. No exact total or zero-cost guarantee is claimed. |
+| Host maintenance | Full OS package upgrade/security-update audit was not evidenced by these screenshots. Docker installation is not a claim that every host package is updated. |
+| Final hand-in | Reconcile original course instructions, commit/push this documentation/metadata update and check its CI, prepare the required submission and practise defence. No invented REVIEW.md, usage metrics or personal mastery. |
 
 ## Next sequence
 
-1. Deliver and verify this attendance slice without changing existing registrations or fabricating an event/check-in.
-2. Complete deployment/storage and rendered-browser checks.
-3. Reconcile final requirements and rehearse DEFENSE.md in the student's own words.
-
-Technical success cannot guarantee a particular grade; only the course assessor can determine it. Do not change a required item to done because a document exists.
+1. Apply the guarded documentation update in the separate FIP Codespace and commit only its listed files. The running application image need not be replaced for text/metadata changes.
+2. Complete remaining required runtime/UI/cost checks and compare the exact original hand-in instructions.
+3. Rehearse DEFENSE.md and the Turkish/English quick guide in the student's own words.

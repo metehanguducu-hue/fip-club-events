@@ -6,9 +6,15 @@ Club Events lets users discover campus events, sign in, create and manage their 
 
 Repository: https://github.com/metehanguducu-hue/fip-club-events
 
+Live application: https://fip-club-events-273223008.austriaeast.cloudapp.azure.com
+
+Deployment and operations: [AZURE-DEPLOYMENT.md](AZURE-DEPLOYMENT.md). Verified on 29 November 2026 through user terminal output and Safari screenshots.
+
 ## Implemented features
 
 - Email/password registration and login, bcrypt password hashes, Google OAuth and shared Passport sessions.
+- Separate university mailbox proof, public event search/status filters, private organizer registration lists, clubs/membership and member-only in-app announcements.
+- Organizer-only manual attendance recording/correction from event start; unmarked registrations are not assumed absent.
 - Event creation with future dates, organizer-only editing/cancellation, capacity validation and preserved registrations when an organizer cancels an event.
 - Registration only before event start, with duplicate and capacity checks in a transaction; own registration cancellation at least 24 hours before the start, including the exact boundary.
 - Gemini selects from real upcoming active events with places available. Interests are editable; IDs are validated against candidates and refreshed database data. Errors/timeouts use deterministic fallback events.
@@ -43,17 +49,17 @@ Migrations run at startup. Development seeds legacy demo events only when the ev
     npm run coverage
     node mcp-server/check.mjs -- node mcp-server/server.cjs
 
-On 28 November 2026, the user's Codespace output showed 76 tests passing, zero failures, service lines/branches/functions at 100%, and overall src coverage of 87.37% lines, 85.06% branches and 93.66% functions. The overall measurement includes actual dashboard JavaScript exercised in a minimal DOM harness; it is not a real-browser rendering test. The legacy MCP protocol checker passed 12/12 in the local review, and additional real subprocess tests check project authorization. Provider tests do not call live Google or Gemini.
+Latest delivered application commit: `615956891bdce80e02310be0bc309c32153ca962`. All four jobs (test, coverage, MCP and spec), including the Docker build, passed: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46245853845 . Logs confirm 136/136 tests; service lines/branches/functions 100%; overall lines 96.84%, branches 92.20%, functions 97.32%. Provider/mail tests use fakes and DB tests use temporary data. Minimal-DOM dashboard tests do not establish real-browser rendering or accessibility.
 
-Remote CI for commit 244da62 passed all four jobs (test, coverage, MCP and spec), including the Docker build. Run: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46144498470
-
-The subsequent start-time fix has 80 passing local tests; service lines/branches/functions remain 100%, and overall src is 87.51% lines, 85.90% branches and 93.66% functions. Codespaces/browser verification and CI for this new fix remain pending until it is applied and pushed. See REGISTRATION-START-UPDATE.md.
+The user demonstrated the future organizer attendance panel in Codespaces, with zero registrations/check-ins and read-only timing. No real attendee was fabricated. Azure browser and reboot evidence is recorded separately below and in READINESS.md.
 
 ## Docker
 
-See CONTAINER-RUN.md for full commands and persistent storage. The image starts node server.js with environment settings injected at runtime; it does not require .env inside the image. The image defaults DB_PATH to /data/database.sqlite. Mount a named volume at /data.
+See CONTAINER-RUN.md for development container commands and AZURE-DEPLOYMENT.md for the actual cloud runtime. The image starts `node server.js` with injected settings; private `.env` and databases are excluded from the clean build context.
 
-On 28 November 2026, the user successfully built fip-club-events, launched fip-container-check with a named volume and injected configuration, and received {"status":"ok"} from http://localhost:3002/health. Database survival across container replacement and externally hosted deployment are not yet verified.
+Azure runs image `fip-club-events:6159568` built from `615956891bdce80e02310be0bc309c32153ca962`. SQLite is bind-mounted from the private VM directory at `/home/azureuser/fip-club-events-runtime/data` to `/data`; it is not stored in the disposable container layer. Caddy exposes HTTPS on 443 and redirects HTTP on 80; the app's port 3000 is not published. Both services use `restart: unless-stopped`, and Caddy certificate data has persistent named volumes.
+
+On 29 November 2026 the imported copy passed integrity, foreign-key, migration, per-table row-count and SHA-256 checks. After an actual VM reboot, all 11 table digests/counts matched the pre-reboot snapshot; both services started automatically without a manual start command, and HTTPS `/health` returned status ok. The user also previously verified container restart/replacement persistence in a separate Codespaces check.
 
 ## API and architecture
 
@@ -86,7 +92,9 @@ For MCP setup and the token argument, see mcp-server/README.md. The website and 
 
 ## Current delivery state
 
-A confirmed public deployment URL has not been recorded; course.json liveUrl is still empty. A private Codespaces forwarded URL is a development preview. University-email verification was confirmed with real delivery and Google re-login, and commit 97f2211 passed CI. Optional local past-registration personalization is implemented in the subsequent history update; explicit organizer check-ins are implemented separately; recommendation history still uses registrations. See READINESS.md for these and other current limits. No peer review, remote deployment or personal mastery is invented by these documents.
+The application is publicly deployed at https://fip-club-events-273223008.austriaeast.cloudapp.azure.com; `course.json.liveUrl` now records it. Google OAuth has the exact HTTPS `/auth/google/callback` redirect. User Safari screenshots show signed-in identity, retained university proof, four events, an owned linked event, one club/member, the retained announcement and a recommendation card with a generated match reason. Reboot persistence and automatic startup passed separately.
+
+A fresh SMTP inbox challenge and an actual project MCP client call have not been retested against Azure. Existing university proof is intentionally retained; it was not reissued or moved for this deployment. Full mobile/keyboard/assistive-technology QA and original final hand-in/defence requirements remain separate checks. MemoryStore sessions are lost at restart; persistent accounts/proof/events are not. Membership-based recommendation ranking remains future scope. See READINESS.md for the exact evidence boundary.
 
 ## University email verification
 
@@ -126,4 +134,4 @@ The panel is read-only before start, on cancelled events, or if the owner no lon
 
 The server enforces permissions, event state and time again inside the write transaction. After a failed/uncertain save, refresh the attendance list before retrying. Refresh also retrieves another tab's latest changes. Close/logout/event reload clears the private rows. Migration 006 retains all old data and begins with no assumed check-ins; migrations 001-005 are unchanged. Neither attendance nor club records are added to Gemini input, and the existing registration-history option is unchanged.
 
-Latest delivered baseline: daae24efa0ddd4775b87f3e14205001d5e224481 passed https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46187743691 (128 tests, both gates, MCP, SPEC, Docker). The attendance patch is newer and currently has local evidence only: 136/136 tests; services 100% lines/branches/functions; overall 96.84% lines, 92.20% branches, 97.32% functions. See ATTENDANCE-UPDATE.md for application and honest demo steps.
+Latest delivered application: `615956891bdce80e02310be0bc309c32153ca962`; 136/136 tests and all CI jobs passed. See ATTENDANCE-UPDATE.md and READINESS.md for the real future-panel observation and the boundary between offline check-in tests and real attendance.

@@ -53,8 +53,20 @@ Opt-in personalization uses at most the session/token owner's 20 valid non-cance
 
 ## Evidence and limitations
 
-Latest delivered baseline daae24e passed https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46187743691 : 128/128 tests, service 100/100/100, overall 96.53/91.48/97.08, MCP/SPEC/Docker. The new attendance implementation has local 136/136 tests; services 100% lines/branches/functions; overall 96.84% lines, 92.20% branches, 97.32% functions. Its real Codespaces/UI/remote CI checks are pending. Provider/mail tests use fakes, and DB tests use temporary data.
+Latest delivered application `615956891bdce80e02310be0bc309c32153ca962` passed https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46245853845: 136/136 tests; service lines/branches/functions 100%; overall 96.84% / 92.20% / 97.32%; MCP, SPEC and Docker jobs passed. The user demonstrated the future read-only attendance panel. Check-in write/undo remains automated evidence unless a real started event/person is available.
 
-Actual user screenshots prove the delivered Google/university/event/history/search/club/feed flows. They do not prove every denial case, mobile rendering, storage survival after container replacement, public hosting or my knowledge. The current preview is not a verified final public deployment. MemoryStore sessions are lost at restart; SQLite is a single-instance design. No real usage metrics or peer review are invented.
+Azure live URL: https://fip-club-events-273223008.austriaeast.cloudapp.azure.com
+
+User Safari evidence shows sign-in, retained university proof, owned club/event, announcement feed and a grounded recommendation on that hostname. Private import validated all table digests/counts. After a real VM reboot, all 11 table snapshots matched, both services had automatically started, and HTTPS health passed. A separate earlier Codespaces check demonstrated container restart/replacement persistence.
+
+Fresh Azure SMTP delivery, a production MCP client call and full mobile/keyboard/accessibility checks remain unverified. No adoption figures or peer review are invented. Default MemoryStore sessions disappear at restart; SQLite accounts/proof/events remain. One VM is not high availability.
 
 Before the defence I must explain BEGIN IMMEDIATE, authentication versus authorization, bcrypt versus token/code hashes, exact time boundaries, manual check-in semantics, safe provider output and fallback in my own words. Anything I cannot explain needs practice.
+
+## Explain the deployment
+
+"The application runs on an Ubuntu virtual machine in Azure. Docker packages the Node application. Caddy receives HTTPS requests and forwards them to the app on a private Docker network. SQLite is stored on the VM's persistent disk through a bind mount. The application container can stop without deleting that data directory. Both services are configured to restart automatically. I checked every table before and after a real VM reboot and confirmed that HTTPS became available again."
+
+"Authentication sessions are in memory, so a reboot requires users to sign in again. Accounts, university proof and events are in SQLite and remain available. This design is suitable for a small single-instance course project; it does not provide high availability."
+
+The running app image is pinned to `615956891bdce80e02310be0bc309c32153ca962`. A later documentation-only commit updates the recorded live URL/evidence without pretending the cloud image was rebuilt. Public health is `https://fip-club-events-273223008.austriaeast.cloudapp.azure.com/health`. No secret, verification code, private archive or live database is part of the source submission.
