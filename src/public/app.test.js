@@ -367,3 +367,73 @@ test('[AC-42] A late signed-in club-directory response cannot restore the previo
  const {by,fire}=await clubDashboard(fetch);blockNext=true;const refresh=fire('refreshClubs');await fire('logoutBtn');finish();await refresh;
  assert.doesNotMatch(by('clubsContainer').innerHTML,/Read announcements|Leave club/);assert.match(by('clubsContainer').innerHTML,/Sign in to join/);
 });
+
+async function attendanceDashboard() {
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ class AttendanceElement extends Element {
+  constructor(tag=''){super();this.tag=tag;}
+  querySelectorAll(tag){const result=[];function visit(el){for(const child of el.children){if(child.tag===tag)result.push(child);visit(child);}}visit(this);return result;}
+ }
+ const elements=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new AttendanceElement()]));
+ const by=id=>elements.get(id);
+ const state={user:{id:7,name:'Owner'},checkedInAt:null,mode:'normal',offset:0,canMark:true,reason:null,failWrite:false,blockRead:false,blockWrite:false,calls:[]};
+ const events=[{id:1,title:'Event <safe>',date:'2000-01-01T00:00:00Z',capacity:60,registration_count:53,organizer_id:7},{id:2,title:'Other event',date:'2000-01-01T00:00:00Z',capacity:5,registration_count:0,organizer_id:8}];
+ const fetch=async(url,options={})=>{
+  state.calls.push({url,...options});let data={},ok=true;
+  if(url==='/auth/me')data={user:state.user};
+  else if(url==='/auth/university')data={verified:true};
+  else if(url==='/api/clubs')data=[];
+  else if(url.startsWith('/api/events/1/attendance/')){
+   const body=JSON.parse(options.body);assert.deepEqual(Object.keys(body),['attended']);assert.equal(options.method,'PUT');
+   if(state.blockWrite)await new Promise(resolve=>{state.releaseWrite=resolve;});
+   if(state.failWrite){ok=false;data={error:'Could not save attendance'};}
+   else{state.checkedInAt=body.attended?'2030-01-01T12:00:00Z':null;data={success:true};}
+  }else if(url.startsWith('/api/events/1/attendance?')){
+   if(state.blockRead)await new Promise(resolve=>{state.releaseRead=resolve;});
+   const offset=Number(new URLSearchParams(url.split('?')[1]).get('offset'));
+   state.offset=offset;
+   if(state.mode==='error'){ok=false;data={error:'Could not load attendance'};}
+   else if(state.mode==='invalid')data={registrations:null};
+   else data={total:state.mode==='empty'?0:53,checkedIn:state.checkedInAt?1:0,offset,limit:50,hasMore:offset===0,canMark:state.canMark,reason:state.reason,
+    registrations:state.mode==='empty'||state.mode==='page-empty'?[]:[{registrationId:91,name:'<img src=x onerror=alert(1)>',registeredAt:offset?null:'2029-01-01T00:00:00Z',checkedInAt:state.checkedInAt}]};
+  }else if(url.startsWith('/api/events'))data=events;
+  else if(url==='/auth/logout')state.user=null;
+  return{ok,json:async()=>data};
+ };
+ const context=vm.createContext({document:{getElementById:id=>{if(!id.startsWith('attendance-button-'))assert.ok(elements.has(id),id);return by(id);},createElement:tag=>new AttendanceElement(tag)},window:{location:{search:'',href:''}},navigator:{clipboard:{}},fetch,TextEncoder,URLSearchParams,Intl});
+ const file=fileURLToPath(new URL('./app.js',import.meta.url));
+ await new vm.Script('(async()=>{'+readFileSync(file,'utf8')+'\n})()',{filename:file,lineOffset:0}).runInContext(context);
+ const fire=async(id,type='click',extra={})=>by(id).listeners.get(type)({preventDefault(){},...extra});
+ const open=async(id=1)=>{const button={disabled:false,dataset:{eventId:String(id),action:'view-attendance'},closest:()=>({})};await fire('eventsContainer','click',{target:{closest:()=>button}});};
+ const rowButton=()=>by('attendanceList').children[0].children[3];
+ const clickRow=async(button=rowButton())=>button.listeners.get('click')();
+ return{by,state,fire,open,rowButton,clickRow};
+}
+
+test('[AC-46] [AC-47] Actual dashboard renders safe check-ins, corrects marks, paginates and requires refresh after a failed save',async()=>{
+ const {by,state,fire,open,rowButton,clickRow}=await attendanceDashboard();
+ assert.match(by('eventsContainer').innerHTML,/id="attendance-button-1"/);assert.doesNotMatch(by('eventsContainer').innerHTML,/id="attendance-button-2"/);
+ await open(2);assert.equal(by('attendancePanel').hidden,true);
+ await open();assert.equal(by('attendancePanel').hidden,false);assert.equal(by('attendancePanel').focused,true);assert.match(by('attendanceHeading').textContent,/Event <safe>/);
+ assert.match(by('attendanceList').textContent,/<img src=x/);assert.equal(by('attendanceList').innerHTML,'');assert.match(by('attendanceList').textContent,/Not recorded/);assert.equal(rowButton().textContent,'Mark attended');assert.match(rowButton().getAttribute('aria-label'),/<img src=x/);
+ await clickRow();assert.equal(JSON.parse(state.calls.find(c=>c.method==='PUT').body).attended,true);assert.match(by('attendanceSummary').textContent,/1 checked in/);assert.equal(rowButton().textContent,'Undo check-in');
+ await clickRow();assert.equal(state.checkedInAt,null);assert.equal(rowButton().textContent,'Mark attended');
+ await fire('nextAttendance');assert.equal(state.offset,50);assert.equal(by('previousAttendance').disabled,false);assert.equal(by('nextAttendance').disabled,true);assert.match(by('attendanceList').textContent,/Registration time unavailable/);
+ await fire('previousAttendance');assert.equal(state.offset,0);
+ state.canMark=false;state.reason='Attendance opens at the event start time.';await fire('refreshAttendance');assert.equal(rowButton().disabled,true);assert.match(by('attendanceSummary').textContent,/opens/);
+ const count=state.calls.length;await clickRow();assert.equal(state.calls.length,count);
+ state.canMark=true;state.reason=null;await fire('refreshAttendance');state.failWrite=true;await clickRow();assert.match(by('attendanceStatus').textContent,/Refresh attendance/);assert.equal(by('attendanceList').textContent,'');assert.equal(by('refreshAttendance').disabled,false);
+ state.failWrite=false;await fire('refreshAttendance');await clickRow();assert.match(by('attendanceSummary').textContent,/1 checked in/);
+ for(const [mode,pattern] of [['empty',/No registrations yet/],['page-empty',/No registrations on this page/],['error',/Could not load attendance/],['invalid',/Unexpected attendance list/]]){state.mode=mode;await fire('refreshAttendance');assert.match(by('attendanceStatus').textContent,pattern);assert.equal(by('refreshAttendance').disabled,false);}
+ state.mode='normal';await fire('refreshAttendance');await fire('closeAttendance');assert.equal(by('attendancePanel').hidden,true);assert.equal(by('attendanceList').textContent,'');assert.equal(by('eventsTitle').focused,true);
+});
+
+test('[AC-46] [AC-47] Close, search reload and logout discard late attendance reads/writes and old row actions; double submission is prevented',async()=>{
+ const {by,state,fire,open,rowButton,clickRow}=await attendanceDashboard();
+ state.blockRead=true;const read=open();assert.match(by('attendanceStatus').textContent,/Loading/);await fire('closeAttendance');state.releaseRead();await read;assert.equal(by('attendancePanel').hidden,true);assert.equal(by('attendanceList').textContent,'');
+ state.blockRead=false;await open();const oldButton=rowButton();state.blockWrite=true;const write=clickRow();assert.match(by('attendanceStatus').textContent,/Saving/);assert.equal(by('refreshAttendance').disabled,true);
+ const writes=state.calls.filter(c=>c.method==='PUT').length;await clickRow(oldButton);assert.equal(state.calls.filter(c=>c.method==='PUT').length,writes);
+ await fire('closeAttendance');state.releaseWrite();await write;assert.equal(by('attendancePanel').hidden,true);assert.equal(by('attendanceList').textContent,'');await clickRow(oldButton);assert.equal(state.calls.filter(c=>c.method==='PUT').length,writes);
+ state.blockWrite=false;await open();await fire('eventFilters','submit');assert.equal(by('attendancePanel').hidden,true);
+ state.blockRead=true;const late=open();await fire('logoutBtn');state.releaseRead();await late;assert.equal(by('attendancePanel').hidden,true);assert.equal(by('attendanceList').textContent,'');assert.doesNotMatch(by('eventsContainer').innerHTML,/data-action="view-attendance"/);
+});

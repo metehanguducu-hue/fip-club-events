@@ -65,6 +65,9 @@
     .event-card:target { outline: 3px solid var(--primary); outline-offset: 3px; }
     .event-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end; margin-bottom: var(--space-3); }
     .event-filters > div { min-width: 0; }
+    #attendanceList { padding-left: 1.5rem; overflow-wrap: anywhere; }
+    #attendanceList li { margin-bottom: var(--space-4); }
+    #attendanceHeading { overflow-wrap: anywhere; }
     #attendeesList { padding-left: 1.5rem; overflow-wrap: anywhere; }
     #attendeesList li { margin-bottom: var(--space-3); }
     #attendeesHeading { overflow-wrap: anywhere; }
@@ -76,7 +79,7 @@
     #recommendationsResult { margin-top: var(--space-3); overflow-wrap: anywhere; }
     @media (max-width: 650px) { header { padding: var(--space-3); } .auth-layout { grid-template-columns: 1fr; } }
   </style>
-  <script src="/app.js?v=clubs1" type="module"></script>
+  <script src="/app.js?v=attendance1" type="module"></script>
 </head>
 <body>
   <header>
@@ -272,6 +275,19 @@
         <button id="nextAttendees" type="button" disabled>Next 50</button>
         <button id="refreshAttendees" type="button">Refresh list</button>
         <button id="closeAttendees" type="button">Close list</button>
+      </div>
+    </section>
+    <section id="attendancePanel" class="panel" aria-labelledby="attendanceHeading" tabindex="-1" hidden>
+      <h2 id="attendanceHeading">Event attendance</h2>
+      <p class="muted">Only the event organizer can record check-ins, from the event start time. Mark people only after confirming they attended. Unmarked means attendance has not been recorded; it does not mean absent.</p>
+      <p id="attendanceSummary" role="status" aria-live="polite"></p>
+      <p id="attendanceStatus" role="status" aria-live="polite"></p>
+      <ol id="attendanceList" aria-label="Attendance for registered students"></ol>
+      <div class="manage-actions">
+        <button id="previousAttendance" type="button" disabled>Previous 50</button>
+        <button id="nextAttendance" type="button" disabled>Next 50</button>
+        <button id="refreshAttendance" type="button">Refresh attendance</button>
+        <button id="closeAttendance" type="button">Close attendance</button>
       </div>
     </section>
     <section class="panel" aria-labelledby="recommendationsTitle">

@@ -16,6 +16,10 @@ let eventsVersion = 0;
 let attendeesVersion = 0;
 let attendeesEventId = null;
 let attendeesOffset = 0;
+let attendanceVersion = 0;
+let attendanceEventId = null;
+let attendanceOffset = 0;
+let attendanceBusy = false;
 let loadedClubs = [];
 let clubsLoaded = false;
 let clubsVersion = 0;
@@ -40,6 +44,7 @@ async function request(url, options = {}) {
 function renderAuth(user) {
   eventsVersion += 1;
   closeAttendees();
+  closeAttendance();
   closeClubFeed();
   closeAnnouncement();
   clubsVersion += 1;
@@ -485,6 +490,7 @@ byId('announcementForm').addEventListener('submit', async event => {
 async function loadEvents() {
   const version = ++eventsVersion;
   closeAttendees();
+  closeAttendance();
   closeAnnouncement();
   resetRecommendations();
   const params = new URLSearchParams();
@@ -533,7 +539,7 @@ async function loadEvents() {
             <button type="button" data-action="keep-registration">Keep my place</button>
           </div>
         </div>` : ''}
-        ${currentUser && event.organizer_id === currentUser.id ? `<div class="manage-actions"><button id="attendee-button-${Number(event.id)}" type="button" data-action="view-attendees" data-event-id="${Number(event.id)}">View registrations</button></div>` : ''}
+        ${currentUser && event.organizer_id === currentUser.id ? `<div class="manage-actions"><button id="attendee-button-${Number(event.id)}" type="button" data-action="view-attendees" data-event-id="${Number(event.id)}">View registrations</button><button id="attendance-button-${Number(event.id)}" type="button" data-action="view-attendance" data-event-id="${Number(event.id)}">Manage attendance</button></div>` : ''}
         ${canManage ? `<div class="manage-actions">
           ${universityVerified ? `<button type="button" data-action="edit" data-event-id="${Number(event.id)}">Edit event</button>` : ''}
           ${universityVerified && loadedClubs.some(club => club.id === event.club_id && club.is_owner) ? `<button type="button" data-action="announce-event" data-event-id="${Number(event.id)}">Announce to club</button>` : ''}
@@ -570,6 +576,107 @@ byId('clearEventFilters').addEventListener('click', async () => {
   await loadEvents();
   byId('eventSearch').focus();
 });
+
+function closeAttendance(restoreFocus = false) {
+  const previousId = attendanceEventId;
+  attendanceVersion += 1;
+  attendanceEventId = null;
+  attendanceOffset = 0;
+  attendanceBusy = false;
+  byId('attendanceList').replaceChildren();
+  byId('attendanceList').setAttribute('aria-busy', 'false');
+  byId('attendanceSummary').textContent = '';
+  byId('attendanceStatus').textContent = '';
+  byId('attendancePanel').hidden = true;
+  if (restoreFocus) (byId(`attendance-button-${previousId}`) || byId('eventsTitle')).focus();
+}
+
+async function showAttendance(eventId, offset = 0) {
+  const event = loadedEvents.find(item => item.id === eventId);
+  if (!currentUser || !event || event.organizer_id !== currentUser.id) return;
+  const version = ++attendanceVersion;
+  attendanceEventId = eventId;
+  attendanceOffset = offset;
+  attendanceBusy = true;
+  const panel = byId('attendancePanel'), list = byId('attendanceList');
+  panel.hidden = false;
+  byId('attendanceHeading').textContent = `Attendance for ${event.title}`;
+  list.replaceChildren();
+  list.setAttribute('aria-busy', 'true');
+  byId('attendanceSummary').textContent = '';
+  byId('attendanceStatus').textContent = 'Loading attendance...';
+  byId('previousAttendance').disabled = true;
+  byId('nextAttendance').disabled = true;
+  byId('refreshAttendance').disabled = true;
+  panel.focus();
+  try {
+    const data = await request(`/api/events/${eventId}/attendance?offset=${offset}`);
+    if (version !== attendanceVersion) return;
+    if (!Array.isArray(data.registrations)) throw new Error('Unexpected attendance list');
+    byId('attendanceSummary').textContent = `${data.checkedIn} checked in / ${data.total} registered. ${data.reason || ''}`;
+    byId('attendanceStatus').textContent = data.total === 0 ? 'No registrations yet.'
+      : data.registrations.length ? `Showing ${data.offset + 1}-${data.offset + data.registrations.length} of ${data.total} registrations.`
+      : 'No registrations on this page. Try the previous page or refresh.';
+    list.setAttribute('start', String(data.offset + 1));
+    for (const row of data.registrations) {
+      const item = document.createElement('li'), name = document.createElement('strong');
+      name.textContent = row.name;
+      const registered = document.createElement('div');
+      registered.className = 'muted';
+      registered.textContent = row.registeredAt ? `Registered ${formatEventDate(row.registeredAt)}` : 'Registration time unavailable';
+      const status = document.createElement('div');
+      status.textContent = row.checkedInAt ? `Checked in ${formatEventDate(row.checkedInAt)}` : 'Not recorded';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = row.checkedInAt ? 'Undo check-in' : 'Mark attended';
+      button.setAttribute('aria-label', `${button.textContent}: ${row.name}`);
+      button.disabled = data.canMark !== true;
+      button.addEventListener('click', async () => {
+        if (version !== attendanceVersion || attendanceBusy || button.disabled) return;
+        attendanceBusy = true;
+        // Prevent another row/page action until the write has settled. Close/logout remain available.
+        for (const control of list.querySelectorAll('button')) control.disabled = true;
+        byId('previousAttendance').disabled = true;
+        byId('nextAttendance').disabled = true;
+        byId('refreshAttendance').disabled = true;
+        byId('attendanceStatus').textContent = 'Saving attendance...';
+        try {
+          await request(`/api/events/${eventId}/attendance/${row.registrationId}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attended: !row.checkedInAt })
+          });
+          if (version !== attendanceVersion) return;
+          await showAttendance(eventId, offset);
+        } catch (error) {
+          if (version !== attendanceVersion) return;
+          // A disconnected response may still have reached the server. Reload before any retry.
+          list.replaceChildren();
+          byId('attendanceSummary').textContent = '';
+          byId('attendanceStatus').textContent = `${error.message} Refresh attendance to check the saved state before retrying.`;
+          byId('refreshAttendance').disabled = false;
+        } finally {
+          if (version === attendanceVersion) attendanceBusy = false;
+        }
+      });
+      item.append(name, registered, status, button);
+      list.appendChild(item);
+    }
+    byId('previousAttendance').disabled = offset === 0;
+    byId('nextAttendance').disabled = !data.hasMore;
+  } catch (error) {
+    if (version === attendanceVersion) byId('attendanceStatus').textContent = error.message;
+  } finally {
+    if (version === attendanceVersion) {
+      attendanceBusy = false;
+      list.setAttribute('aria-busy', 'false');
+      byId('refreshAttendance').disabled = false;
+    }
+  }
+}
+byId('closeAttendance').addEventListener('click', () => closeAttendance(true));
+byId('refreshAttendance').addEventListener('click', () => showAttendance(attendanceEventId, attendanceOffset));
+byId('previousAttendance').addEventListener('click', () => showAttendance(attendanceEventId, Math.max(0, attendanceOffset - 50)));
+byId('nextAttendance').addEventListener('click', () => showAttendance(attendanceEventId, attendanceOffset + 50));
 
 function closeAttendees(restoreFocus = false) {
   const previousId = attendeesEventId;
@@ -641,6 +748,7 @@ eventsContainer.addEventListener('click', async (event) => {
     const eventId = Number(actionButton.dataset.eventId);
     const action = actionButton.dataset.action;
     if (action === 'view-attendees') await showAttendees(eventId);
+    if (action === 'view-attendance') await showAttendance(eventId);
     if (action === 'edit') editEvent(eventId);
     if (action === 'announce-event') beginAnnouncement(eventId);
     if (action === 'ask-cancel') {

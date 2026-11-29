@@ -1,81 +1,38 @@
-# Readiness — 28 November 2026
+# Readiness — 29 November 2026
 
-This is the current evidence ledger. It is not a full hand-in certificate or an independent peer-review report. Earlier audit findings are historical; the implemented corrections and limits below supersede their status where explicitly noted.
+This ledger separates observed delivery from local implementation. No perfect-software, independent review or final hand-in certificate is claimed.
 
-## Verified
+## Verified delivery baseline
 
-| Area | Evidence | Boundary |
-| --- | --- | --- |
-| Automated behavior | Discovery commit 1add015: 116 tests passed in Codespaces and remote CI; subsequent club slice tested separately | Provider tests are offline; personal understanding is separate |
-| Coverage | Services 100% lines/branches/functions; pushed discovery update overall 92.86/91.82/96.08 | Dashboard uses a DOM harness, not a rendered browser |
-| MCP | Local legacy checker 12/12 plus real project subprocess tests; user token issue/revoke screenshots | Legacy checker alone is insufficient evidence of authorization |
-| Google sign-in | User signed out and signed in successfully | Credentials remain private; production redirect URL still depends on deployment |
-| Grounded AI | User screenshot of a real eligible campus-event match/reason | Past-registration matching is implemented locally in the subsequent update; actual checked-in attendance is not recorded |
-| Organizer/participant flows | Service/API tests; screenshots of event controls and cancellation deadline | Current full browser/keyboard pass is still open |
-| Container | User Docker build succeeded; named-volume container returned status ok on port 3002 | Volume replacement/restart persistence and remote hosting not demonstrated |
-| Configuration | Existing .dockerignore excludes .env, .env.* except example, *.sqlite and *.sqlite3; template/runtime corrected | Actual secret values were not read or included in review artifacts |
+FIP main daae24efa0ddd4775b87f3e14205001d5e224481: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46187743691
+All four jobs (test, coverage, mcp, spec) passed, including the Docker image build. Logs show 128/128 tests; services 100/100/100; overall 96.53/91.48/97.08. Earlier delivery commits are recorded in AGENT_LOG.md and the slice documents.
 
-## Remaining gaps, ranked
+The user demonstrated real Google sign-in, university inbox delivery/confirmation and retained proof on the real Google account, event ownership/registration/cancellation, a grounded AI result, history checkbox with the honest empty-history state, search/filters/empty organizer roster, club creation/first membership, owned-event affiliation, announcement publication and the member feed. The Google and separate test accounts remain separate; their registrations/events were not merged. University proof was moved once with the user's authorization and private backup; it must not be rerun or copied to simulate a second verified member.
 
-| ID | Priority | Finding | Next action |
-| --- | --- | --- | --- |
-| RD-1 | Verified | Real university-inbox delivery and confirmation succeeded; proof persisted on re-login and was corrected from the separate test account to the real Google account | Commit 97f2211 passed all four remote CI jobs; keep runtime sender settings private |
-| RD-2 | Verified within stated scope | User screenshots verified checkbox and empty-history state; acc5a1d passed all four remote CI jobs | Nonempty-history selection has offline service/API/MCP tests; no actual attendance claim |
-| RD-3 | Verified | Registration rejects exact-start, past and unparseable dates in the shared service; old registrations remain | User browser screenshot and CI for f310e54 verified |
-| RD-4 | Delivery check | course.json liveUrl is empty. FIP main reached 1add015 and all four CI jobs passed | Verify CI after the club patch and establish required deployment; record only a verified URL |
-| RD-5 | UI verification | Latest auth/event/AI/MCP interface has not had a complete fresh 380/768/1280 and keyboard/contrast pass | Follow docs/UI.md; record actual observations and current screenshots |
-| RD-6 | Feature scope | Search/filter/owner roster are user/CI verified. Club membership and in-app announcements are locally implemented in the next slice, delivery pending. Confirmed check-in, membership recommendation ranking and external notifications are not implemented | Separate required scope from future work without rewriting requirements just to hide omissions |
-| RD-7 | Runtime limitation | Default express-session in-memory storage and one SQLite file are suitable for this single-instance demonstration; sessions are lost on restart | If persistent multi-instance production use is required, plan a session-store/storage change separately |
-| RD-8 | Evidence completeness | User-specific defence practice, real usage figures and final commit/remote check history remain unverified | Rehearse explanations; retain actual records rather than inventing statistics, commits or peer review |
+## New attendance implementation — not yet delivered
 
-## Deployment boundary
+136/136 tests; services 100% lines/branches/functions; overall 96.84% lines, 92.20% branches, 97.32% functions.
 
-The Codespaces 3001 page is a development preview. Successful Docker build and local /health do not prove a publicly reachable deployment. The named volume is configured but data survival across container replacement still needs its own check. The original laboratory template's paired-review checker must not be satisfied with a fabricated REVIEW.md. Applicability of laboratory-specific review requirements should follow the already-selected FIP scope, not an automatic claim that all template conditions have been met.
+The 128 previous tests remain, with eight new DB/service/HTTP/actual-dashboard tests. New migration 006 creates no inferred marks and preserves all existing rows in pre-006 upgrade tests. Separate-connection persistence, FK cascade, access forgery, exact start/future/cancelled/invalid-clock rules, reversible/idempotent marks, rollback and private UI races are covered. Tests use temporary data/fake provider/mail, never the user's private database or live credentials. The updater takes consistent private backups outside Git and never runs migrations or pushes. Actual Codespaces execution, real rendered attendance UI and a new commit/CI run remain pending.
 
-## Next verification sequence
+## Remaining work
 
-1. Apply/test the club update; verify create/own membership, event affiliation and the member announcement feed in Codespaces.
-2. Inspect the exact source diff and run CI for the new commit.
-3. Keep the distinction between historical registration and confirmed attendance explicit; resolve the remaining broader club/organizer scope.
-4. Refresh the current UI evidence, verify required publication and practise the demo in DEFENSE.md.
+| Item | Current boundary / next check |
+| --- | --- |
+| Attendance delivery | Apply guarded patch; test; inspect real owner panel; commit only intended files; verify new CI. No fabricated real attendance. |
+| Attendance meaning | Manual organizer assertion. Registration and Not recorded do not establish absence/presence. No self/QR/bulk check-in. |
+| Full UI | Fresh 380/768/1280 CSS widths, keyboard/focus/contrast and actual assistive technology checks remain open. DOM tests do not prove rendering. |
+| Deployment | course.json liveUrl is empty. Codespaces 3001 is a development preview, not a verified public final deployment. Verify hosting/OAuth runtime URL privately. |
+| Storage | User proved Docker build/startup and /health on port 3002. Named volume is configured; survival across container replacement needs its own check. Local check-in connection test is not container-volume evidence. |
+| Runtime scope | Single SQLite instance and default MemoryStore sessions. Session loss at restart is an acknowledged limitation; no multi-instance claim. |
+| Recommendation scope | Explicit interests plus optional local past-registration matching. Check-ins are separate and not used for ranking; membership matching remains future scope. No private history/attendance/member/messages enter provider input. |
+| Broadcast scope | Member-only retained in-app feed. No external email/push/read receipts. |
+| Final delivery | Reconcile final project requirements, practise defence, verify public deployment and maintain exact evidence. No fabricated partner REVIEW.md, usage figures, real attendance or claim of personal mastery. |
 
-Keep this ledger current when evidence arrives. Do not change an open item to done solely because a document exists.
+## Next sequence
 
-## Evidence after the original handover
+1. Deliver and verify this attendance slice without changing existing registrations or fabricating an event/check-in.
+2. Complete deployment/storage and rendered-browser checks.
+3. Reconcile final requirements and rehearse DEFENSE.md in the student's own words.
 
-- GitHub main for the separate FIP repository reached 244da62; the laboratory repository remained at 6ca5207.
-- CI https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46144498470 completed successfully: tests, coverage, MCP and spec. Logs show 76/76 tests, both coverage gates and 12/12 protocol checks.
-- Subsequent local start-time patch: 80/80 tests; service coverage 100% lines/branches/functions; overall 87.51/85.90/93.66; legacy protocol 12/12. User application and browser behavior were subsequently verified; CI for f310e54 passed all four jobs.
-
-- Verified remote start-time CI: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46145963363 . Lab repository remains separate.
-- University verification patch: local service/API/DOM/SMTP-adapter tests use fake delivery, not real Gmail credentials; final real inbox and remote CI checks remain open.
-
-University patch local evidence: 92/92 tests; services 100/100/100; overall 90.05/88.92/94.58; protocol 12/12. Actual SMTP/inbox and remote CI still pending.
-
-Local extracted-source structural audit: Exercise 2 passed 32/32. The complete laboratory structural suite is not claimed passed: this extraction has no Git history; Exercise 4 still requires live-deployment/readiness/browser evidence, and Exercise 5 expects an actual partner review. Those records must not be fabricated.
-
-## Later verified evidence (supersedes earlier pending university statements)
-
-- User screenshots show real code delivery via spam, successful university confirmation, re-login persistence and proof linked to the real Google account. Existing test-account attendance/events remain in that separate account; the accounts were not merged.
-- GitHub FIP main 97f2211f72d140c8e7a744f4a5dc15cfe440cd3d: https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46153138644 . Spec, coverage, test and MCP all passed. Logs show 92/92 tests, services 100/100/100, overall 90.05/88.92/94.58 and protocol 12/12. The laboratory repository remained at 6ca5207.
-- The history update has local behavior/coverage evidence recorded in HISTORY-RECOMMENDATIONS-UPDATE.md; its user-side checks and remote CI are still pending. Rendered-browser mobile/keyboard/contrast checks, public deployment and the rest of the declared feature scope remain open.
-
-History update local evidence: 106/106 tests, services 100/100/100, overall 90.76/90.90/95.21, MCP 12/12, SPEC 32/32. Codespaces/browser and remote CI for this patch remain pending; actual rendered-browser checks are blocked locally by the missing browser binary.
-
-## Verified history delivery and next slice
-
-The user applied/tested the history patch, signed in with the real Google account, demonstrated interest-only results and then the selected history checkbox with the honest no-past-registration message. This is expected because the separate test account retains its own old registrations. FIP main acc5a1d340e6a383fdf67df60bb4a9a745457ecc passed CI https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46179672800 : 106/106 tests, services 100/100/100, overall 90.76/90.90/95.21, MCP/spec and Docker build. This supersedes older pending-history statements above.
-
-Discovery/roster implementation is a new, read-only slice with its own guarded installer and offline verification. Codespaces application, actual rendered UI/mobile/keyboard checks and a new remote CI run are pending. Membership/broadcasts, confirmed attendance, public deployment, volume-replacement persistence and defence rehearsal remain open.
-
-Discovery slice local verification: 116/116 tests; services 100% lines/branches/functions; overall 92.86% lines, 91.82% branches, 96.08% functions; MCP 12/12; SPEC structure 32/32. Temporary DBs/fake delivery/provider only. Actual Codespaces/rendered UI and a new remote run remain pending.
-
-## Verified discovery delivery and club implementation
-
-User applied the discovery installer and ran 116 tests/both gates successfully. Screenshots show Workshop returning three events, exact copied ASCII AI returning two and the real Google organizer’s empty registration list. A separate local test account retained its own old records and unverified status. FIP main 1add015d8a11972decbc90b87f7900cedd2ee7f9 passed all four jobs at https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46184478274 : 116 tests, services 100/100/100, overall 92.86/91.82/96.08, MCP/spec and Docker. This supersedes older pending-discovery statements.
-
-The next local club slice adds create/join/leave, optional owned-club event affiliation and current-member-only retained in-app event announcements. Publication is not external mail/push delivery or a read receipt. All four older migrations remain byte-for-byte unchanged; 005 is additive and has legacy-data preservation/repeat-start tests. No live club, membership, message, real database edit or deployment was created by local tests. New Codespaces/UI/remote verification remains pending. The real owner can demonstrate its own first-member feed; a second live member demonstration requires a separately eligible account, not moving or forging university proof.
-
-Full rendered mobile/keyboard/contrast, confirmed check-in scope, membership-based recommendation ranking, required public deployment, volume replacement persistence and user defence rehearsal remain open.
-
-Club slice local evidence: 128/128 tests; services 100% lines/branches/functions; overall 96.53% lines, 91.48% branches, 97.08% functions; MCP 12/12; SPEC structure 32/32. Fake provider/delivery and temporary databases only; actual new UI and remote CI remain pending.
+Technical success cannot guarantee a particular grade; only the course assessor can determine it. Do not change a required item to done because a document exists.

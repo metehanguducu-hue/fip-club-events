@@ -46,7 +46,7 @@ Club events
 - Screens:
   1. **Events Dashboard:** Browse, search, and filter upcoming club events.
   2. **Event Details & Registration Screen:** View full event description, location, organizer, capacity status, and register/cancel attendance.
-  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Organizers can inspect paginated registrations (names and registration times) for their own events, including past/cancelled events; this is not checked-in attendance.
+  3. **Organizer Management Console:** Create events from the signed-in dashboard (implemented). Editing and cancellation are available to the event owner. Organizers can inspect paginated registrations (names and registration times) for their own events, including past/cancelled events; a separate organizer-only check-in panel records confirmed attendance.
   4. **Campus Clubs & Announcements:** Public club directory; verified-student club creation/joining, own-membership leave, member-only event feed and organizer publication. Broadcast means an in-app club feed, not an email or receipt service.
   5. **Authentication Screen:** Sign in / sign up via local credentials or Google OAuth.
 
@@ -107,8 +107,17 @@ Club events
 - [AC-44] A verified club organizer can publish a 1-1000-character in-app announcement about their own real, active, upcoming event linked to that club. Other accounts, forged owner IDs, invalid input, unrelated/missing/closed/cancelled events cannot publish. Only current club members can read its retained, newest-first feed in pages of 20. New members can read earlier posts; leaving revokes access. Feed output includes public current event details/message/time, not member/author emails, credentials or university proof. UI uses escaped/text nodes, loading/error/empty/retry/navigation and clears private feed/drafts on logout; late responses cannot restore old account state. No email, push delivery or read receipt is claimed, and club membership/messages are never sent to Gemini.
 - [AC-45] New migration 005 adds clubs/memberships/announcements and nullable event affiliation once; migrations 001-004 are unchanged. Existing users/password hashes, university proof, event IDs/cancellation state and registration rows are preserved. Upgrade creates no fabricated clubs/members/announcements. Installer refuses changed source, takes private backups and does not run migrations; normal server/MCP startup applies the additive migration.
 
+### Slice 12: Organizer check-in attendance
+
+- [AC-46] Only the stored event owner may read GET /api/events/:id/attendance, enforced in the shared service before querying private rows. Return 50 registrations per page with a registration ID, safe display name, registration time and optional check-in time, plus total/checked-in counts and canMark/reason. Never expose account IDs, emails, credential fields or marking actor IDs. Read-only access works before start, for cancelled events and after proof removal. Invalid actor/owner/ID/page and unknown events receive 401/403/400/404. Public event and legacy roster outputs remain unchanged. Private UI clears on close, event reload and logout; late requests and stale row actions cannot restore it.
+- [AC-47] Only a verified stored event owner may PUT /api/events/:id/attendance/:registrationId with strict boolean attended. The server clock must be valid and at/after the valid event start; cancelled/future events reject both marking and correction with 409. The registration must belong to that event. Actor/timestamp/body identity claims cannot override these checks. Marking is explicit and idempotent; repeated true preserves the first timestamp. False removes the mark and is safe to repeat. Never create a registration, mark unregistered students, alter capacity or infer absence. Checks/write are one transaction and failures roll back. The dashboard shows Not recorded / Checked in, Mark attended / Undo check-in, current counts, read-only reasons and loading/error/reload states. Ambiguous write failure requires a fresh read before retrying. Confirmed attendance is an organizer assertion, not independently verified physical presence; no QR, self-check-in or bulk attendance is claimed.
+- [AC-48] Additive migration 006 creates event_attendance keyed to registrations with a recorded owner and server UTC time. Migrations 001-005 stay unchanged. Upgrade/repeat startup preserve existing users/hashes, proof, clubs/memberships, announcements, events and registrations, and fabricate zero check-ins. A fresh database connection reads an explicit persisted mark. Deleting a registration cascades only its associated mark. The guarded installer takes private consistent DB/source backups without running migrations or editing private settings; ordinary startup applies 006 once.
+
 ## Traceability
 | Criterion | Test |
+| AC-46 | `src/services/attendanceService.test.js`, `src/routes/attendance.test.js`, `src/public/app.test.js` |
+| AC-47 | `src/services/attendanceService.test.js`, `src/routes/attendance.test.js`, `src/public/app.test.js` |
+| AC-48 | `src/db/db.test.js`; installer preservation checks |
 | AC-42 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
 | AC-43 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
 | AC-44 | `src/services/clubService.test.js`, `src/routes/clubs.test.js`, `src/public/app.test.js` |
@@ -124,7 +133,7 @@ Club events
 | AC-4 | `src/services/authService.test.js`, `src/routes/auth.test.js` |
 | AC-5 | `src/routes/auth.test.js` |
 | AC-6 | `src/services/registrationCancellation.test.js`, `src/routes/registrationCancellation.test.js`; browser checks in `REGISTRATION-CANCELLATION-UPDATE.md` |
-| AC-7 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md`. Past-registration topic matching is implemented as a local opt-in step in `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js` and actual MCP/dashboard tests. Physical attendance is not recorded. |
+| AC-7 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md`. Past-registration topic matching is implemented as a local opt-in step in `src/services/registrationHistory.test.js`, `src/routes/registrationHistory.test.js` and actual MCP/dashboard tests. Explicit organizer check-ins are recorded separately under AC-46/47; recommendation history still uses registrations, not these marks. |
 | AC-8 | `src/services/recommendation.test.js`, `src/routes/recommendations.test.js`; browser checks in `AI-RECOMMENDATIONS-UPDATE.md` |
 | AC-9 | `src/services/eventService.test.js`, `src/routes/events.test.js` |
 | AC-10 | `src/services/authService.test.js`, `src/routes/auth.test.js` |

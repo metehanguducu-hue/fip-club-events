@@ -67,7 +67,7 @@ test('[AC-26] Numbered migrations preserve legacy rows and run only once', () =>
     assert.strictEqual(legacy.prepare('SELECT user_id FROM registrations WHERE id = 100').get().user_id, 50);
     legacy.prepare('UPDATE events SET cancelled_at = ? WHERE id = 75').run('2029-01-01T00:00:00Z');
     runMigrations();
-    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 5);
+    assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM schema_migrations').get().n, 6);
     assert.strictEqual(legacy.prepare('SELECT club_id FROM events WHERE id=75').get().club_id, null, 'Existing events must not be silently assigned to a club');
     assert.strictEqual(legacy.prepare('SELECT count(*) AS n FROM clubs').get().n, 0, 'No real club or membership is fabricated during upgrade');
     assert.strictEqual(legacy.prepare('SELECT cancelled_at FROM events WHERE id = 75').get().cancelled_at, '2029-01-01T00:00:00Z');
@@ -92,8 +92,36 @@ test('[AC-45] Club migration upgrades the exact pre-club schema once and preserv
   runMigrations();runMigrations();
   assert.deepEqual(legacy.prepare('SELECT * FROM users WHERE id=70').get(),before.user);assert.deepEqual(legacy.prepare('SELECT * FROM university_verifications WHERE user_id=70').get(),before.proof);
   const after=legacy.prepare('SELECT * FROM events WHERE id=80').get();assert.equal(after.club_id,null);delete after.club_id;assert.deepEqual(after,before.event);
-  assert.deepEqual(legacy.prepare('SELECT * FROM registrations WHERE id=90').get(),before.registration);assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get().n,5);
+  assert.deepEqual(legacy.prepare('SELECT * FROM registrations WHERE id=90').get(),before.registration);assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get().n,6);
   for(const table of ['clubs','club_memberships','club_announcements'])assert.equal(legacy.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n,0);
   assert.deepEqual(legacy.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{legacy.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('[AC-48] Attendance migration preserves exact pre-attendance rows, creates no assumed check-ins, runs once and persists explicit marks across connections',()=>{
+ const previousEnv=process.env.NODE_ENV;process.env.NODE_ENV='production';
+ const dir=fs.mkdtempSync(join(tmpdir(),'pre-attendance-upgrade-'));process.env.DB_PATH=join(dir,'legacy.sqlite');const legacy=getDb();
+ try{
+  legacy.exec('CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+  const folder=new URL('./migrations/',import.meta.url);
+  const versions=fs.readdirSync(folder).filter(name=>/^00[1-5]-.*\.sql$/.test(name)).sort();assert.equal(versions.length,5);
+  for(const version of versions){legacy.exec(fs.readFileSync(new URL(version,folder),'utf8'));legacy.prepare('INSERT INTO schema_migrations(version) VALUES(?)').run(version);}
+  legacy.prepare('INSERT INTO users(id,email,password_hash,name) VALUES(?,?,?,?)').run(70,'legacy@example.com','preserved-password-hash','Legacy');
+  legacy.prepare('INSERT INTO university_verifications(user_id,email,verified_at) VALUES(?,?,?)').run(70,'legacy@tu-sofia.bg',1);
+  legacy.prepare('INSERT INTO clubs(id,name,name_key,description,organizer_id) VALUES(?,?,?,?,?)').run(71,'Existing club','existing club','Existing description',70);
+  legacy.prepare('INSERT INTO club_memberships(club_id,user_id) VALUES(?,?)').run(71,70);
+  legacy.prepare('INSERT INTO events(id,title,date,capacity,organizer_id,club_id,cancelled_at) VALUES(?,?,?,?,?,?,?)').run(80,'Existing event','2000-01-01T00:00:00Z',10,70,71,'preserved-cancelled');
+  legacy.prepare('INSERT INTO registrations(id,user_id,event_id) VALUES(?,?,?)').run(90,70,80);
+  legacy.prepare('INSERT INTO club_announcements(club_id,event_id,author_id,message) VALUES(?,?,?,?)').run(71,80,70,'Existing announcement');
+  const tables=['users','university_verifications','clubs','club_memberships','events','registrations','club_announcements'];
+  const before=tables.map(table=>legacy.prepare(`SELECT * FROM ${table}`).all());
+  runMigrations();runMigrations();
+  for(let i=0;i<tables.length;i++)assert.deepEqual(legacy.prepare(`SELECT * FROM ${tables[i]}`).all(),before[i],tables[i]);
+  assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get().n,6);assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM event_attendance').get().n,0);
+  assert.throws(()=>legacy.prepare('INSERT INTO event_attendance VALUES(?,?,?)').run(999,70,'2030-01-01T00:00:00Z'),/FOREIGN KEY/);
+  legacy.prepare('INSERT INTO event_attendance VALUES(?,?,?)').run(90,70,'2030-01-01T00:00:00Z');
+  const {DatabaseSync}=process.getBuiltinModule('node:sqlite');const reopened=new DatabaseSync(process.env.DB_PATH,{readOnly:true});
+  try{assert.equal(reopened.prepare('SELECT checked_in_at FROM event_attendance WHERE registration_id=90').get().checked_in_at,'2030-01-01T00:00:00Z');}finally{reopened.close();}
+  runMigrations();assert.equal(legacy.prepare('SELECT COUNT(*) AS n FROM event_attendance').get().n,1);assert.deepEqual(legacy.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{legacy.close();fs.rmSync(dir,{recursive:true,force:true});if(previousEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previousEnv;}
 });

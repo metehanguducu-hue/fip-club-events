@@ -1,108 +1,60 @@
 # Defence preparation — Club Events
 
-Metehan Güdücü — 273223008. Prepared from the current source and observed checks on 28 November 2026. These are study notes to practise and revise in my own words, not proof that every explanation has already been rehearsed.
+Metehan Güdücü — 273223008. Updated 29 November 2026. Practise these explanations in my own words. Assistant help and automated tests do not establish my personal understanding.
 
-## What it does
+## What the application does
 
-Club Events is a campus event application for participants and event organizers. A user can sign in, create/manage their own event, register without exceeding capacity, cancel an eligible registration, and get AI-assisted suggestions drawn from real event data.
+Students sign in with a local password or Google. A separate university inbox challenge unlocks student privileges. They discover/register for events with capacity protection, cancel eligible registrations, create/manage their own events, join clubs and read in-app event announcements. Organizers can inspect registrations and explicitly record check-ins at/after the event start. AI suggestions refer to real upcoming available events; optional registration-history matching stays local.
 
-## Demo plan (about 5–7 minutes)
+## Demo plan
 
-1. Show the dashboard and sign in with a local account. Show Google sign-in separately; do not display credentials or .env.
-2. Create a demonstration event at least three days in the future with capacity 2. This keeps the 24-hour cancellation rule easy to demonstrate. Use explicit names such as Demo AI Workshop so it is distinct from other data.
-3. Register, show Registered and the increased count, reload and show the state persists. The UI disables repeat registration; automated API tests demonstrate the server also refuses duplicates/full events.
-4. Cancel my registration, show confirmation, the reduced count and the ability to register again. Explain that exactly 24 hours remaining is allowed, while less than 24 hours is refused.
-5. Show organizer edit controls on my event. Explain that another account cannot edit it; HTTP/service tests cover the denied operation. Organizer cancellation preserves registrations and closes registration/editing.
-6. Enter Web Development, AI and request recommendations. Explain the difference between the database event facts and the AI-written match reason. If fallback appears, explain it honestly rather than calling it an AI success. A live request is unnecessary when no eligible events exist.
-7. Create an MCP token and show only its expiry, then revoke it. Do not expose or paste the token. Open the project-tool dispatcher and explain how actor identity is obtained.
-8. Show the test/coverage result and /health. Mention the successful Docker build/startup check and the limits in READINESS.md.
+1. Sign in with my real Google account and show retained university proof, without revealing private settings/codes. The separate local test account is a different identity; do not merge or transfer proof for a demonstration.
+2. Show literal search/status filters and a future owned event. Explain creation/edit ownership and why capacity cannot fall below registrations. Demo registrations/cancellations on explicitly labelled demonstration data, with at least three days before start for the 24-hour rule.
+3. Show my club, membership count, linked event and member announcement feed. Joining a club is separate from event registration. Publication means the in-app feed, not email or receipt.
+4. Open View registrations, then Manage attendance. If the event is future, explain the read-only start-time message. Mark only a person who actually attended a real started event. If none exists, demonstrate mark/undo using offline tests, not a changed clock or fabricated real history. Not recorded does not mean absent. An organizer assertion is not independent proof of physical presence.
+5. Request AI suggestions; distinguish SQLite facts from generated reasons. Show optional local history and the honest empty-history message on my real account. Explain a visible fallback honestly if it occurs.
+6. Show MCP token expiry/revoke without displaying the credential. Explain the shared service path. Show actual test/CI results and /health, and state deployment/storage/UI limitations honestly.
 
-Do not use the old November sample events to demonstrate an open cancellation deadline. Do not change the system clock or alter database rows to fake a result. The exact deadline and timezone boundaries have automated tests.
+## Architecture
 
-## The three files I will open
+HTTP handlers obtain the Passport actor and translate errors to statuses. MCP tools validate a 15-minute user-bound token. Both call shared services. Services enforce actor/ownership/eligibility/time/capacity rules. Repositories contain parameterized SQL and transaction helpers. SQLite stores data; disabled buttons alone never enforce permission.
 
-1. src/services/eventService.js: participant cancellation cutoff, owner-only management and transactional registration rules.
-2. src/services/projectToolService.js: MCP identity is resolved from a credential, optional userId cannot select an actor, and calls reuse shared services. Follow a call to src/db/eventRepository.js if asked about SQL.
-3. src/services/recommendation.js: bounded real candidates, JSON IDs/reasons, three-second deadline, fresh data validation and deterministic fallback.
+Useful files to open: src/services/eventService.js, src/services/attendanceService.js, src/services/recommendation.js and src/services/projectToolService.js. Follow their imports to the corresponding repositories when asked about SQL.
 
-## Decisions I can defend
+## Authentication and eligibility
 
-### Stack
+Local passwords are bcrypt hashes, not plaintext or reversible encryption. Verified Google emails use normalized linking; unverified Google claims cannot select an existing account. Passport regenerates login sessions. HTTP body/header IDs are never credentials. MCP uses random tokens whose SHA-256 hashes are stored; expiry, replacement, logout/revoke invalidate the appropriate session token.
 
-The application extends the Node/Express laboratory project. SQLite keeps a small course application easy to run without an external database server. Vanilla JavaScript handles the dashboard without a framework build. This is a single-instance design; multiple replicas or heavier simultaneous writes would require revisiting storage and session architecture.
+University eligibility is a separate proof of a real @tu-sofia.bg inbox. Eight-digit random codes are account-bound HMAC hashes, expire after ten minutes, lock after five wrong attempts, are replaced by newer requests and have persistent rate limits. Delivery must succeed before confirmation. A university address may belong to only one account. Existing cancellation remains available under the old ownership/time rules.
 
-### Where the rules live
+## Registration, capacity and time
 
-A route reads the request and translates errors into HTTP responses. The service checks business rules. A repository executes parameterized SQL. HTTP and MCP must reach the same service checks; a disabled button alone is never authorization.
+UNIQUE(user_id,event_id) prevents duplicate registrations. BEGIN IMMEDIATE groups current event/duplicate/capacity checks and insertion; SQLite serializes writers so competing requests cannot both consume the last free place. Rollback leaves no partial success. New registrations close at the exact start time. Participant cancellation is allowed at least 24 hours before start, including equality, and removes only their own registration. Organizer cancellation marks cancelled_at and preserves registrations.
 
-### Authentication and authorization
+The event form converts local time to UTC; new/edited times require explicit timezones. Services compare absolute timestamps against the server clock and fail closed on invalid values. The old seeded dates are legacy examples, not open-deadline demo data.
 
-Authentication answers who is signed in. Authorization decides whether that account may edit/cancel a particular event or remove a particular registration. Local passwords are bcrypt hashes, not plaintext or reversible encryption. Verified Google emails use the same normalized account lookup; an unverified email cannot link an account. The creator becomes an event's organizer; there is no separate administrator/organizer role system.
+## Confirmed attendance
 
-HTTP actor identity comes from the Passport session. MCP tools use a random 15-minute token issued to that session. Only a SHA-256 token hash is stored. A caller's chosen userId cannot grant authority; mismatches are rejected. Logout/revoke/replacement invalidate that session's token. Another web session remains independent. Closing a tab alone does not revoke the token.
+Attendance is a separate event_attendance row keyed to a real registration. Only the stored event owner reads private 50-row pages. Only a verified owner writes, and only for a valid active started event. The service validates the registration belongs to the requested event inside the same transaction; forged body actor/time fields cannot override the session or server clock. No self/QR/bulk check-in is exposed.
 
-### Registration and the database
+True inserts the first server timestamp once; repeat true preserves it. False clears only the mark, and repeating false is harmless. Neither action changes registration/capacity. Not recorded means unknown, not absent. Cancelled events and owners without proof retain read-only access. The DB FK cascades a mark if its registration is removed, preventing orphans. There is no immutable attendance-audit or independent physical-presence claim.
 
-A registration links user_id and event_id. UNIQUE(user_id,event_id) prevents duplicate rows. A BEGIN IMMEDIATE transaction groups the existence, cancellation, duplicate and capacity checks with the insertion. SQLite serializes writers, so two competing writes cannot both pass the last-place check within this transaction. On an error, changes roll back. The service layer expresses the rule; transaction/SQL operations are implemented in the data layer.
+The UI clears private rows on close, event reload and logout, and versions requests so delayed reads/writes cannot reopen an old panel. Failed saves may have reached the server before the response was lost, so the UI requires refresh before another write; it never optimistically declares attendance saved. Concurrent tabs use explicit state-setting rather than toggling unknown server state; refresh retrieves the latest state.
 
-A participant cancellation deletes only the caller's registration and immediately frees a place. Organizer event cancellation instead marks cancelled_at and keeps the attendance rows. Those are different operations and deliberately have different data effects. Numbered migrations apply once and preserve existing IDs, hashes and registrations; migration 003 adds the token table.
+## Clubs and announcements
 
-### Time handling
+A verified creator becomes club owner/first member in one transaction. Normalized unique names prevent equivalent duplicates; a unique club/user key prevents duplicate membership. A non-owner can leave their own membership without removing registrations, even after proof removal. Club owners cannot leave. Only the stored club owner can link their own event and publish an announcement for an active upcoming linked event. Current members can read retained posts, including earlier posts when newly joined; leaving revokes access. Public directory output has counts/caller flags, no member directory. No announcement/member data enters Gemini.
 
-The event form converts local date/time to an explicit UTC timestamp. Server validation requires an explicit timezone for new/edited events. Cancellation compares absolute timestamps against event start minus 24 hours and includes equality. Malformed dates fail closed. The old seeded dates are legacy data and are not suitable for a future-event demo.
+## AI and local history
 
-### The model and its limits
+The provider is named in one service using @google/genai. It receives at most six explicit interests and 30 real public candidate events, no private account/history/check-in/member records. It may return IDs/reasons; IDs must be in the original candidates and still eligible when refreshed from SQLite. At most three cards appear. No candidates means no provider call. Missing key/error/invalid output/three-second abort yields an honestly labelled deterministic fallback.
 
-Gemini is called through @google/genai in one service file. The current model identifier is selected in code; MODEL_NAME is not read. Interests and a bounded list of public event details are sent, without account emails or attendance identities. The model may choose IDs and short reasons, but displayed title/date/location/capacity come from SQLite. IDs must belong to the original candidate set and still be eligible after the response arrives.
+Opt-in personalization uses at most the session/token owner's 20 valid non-cancelled past registrations after the provider/fallback returns. Explicit interests take priority, then local topic overlap and stable ordering. Tests assert the provider payload is identical with history on/off. This lexical baseline can miss synonyms; registrations do not prove attendance. New check-ins are stored separately and are not used in recommendation ranking.
 
-No eligible events means no provider call. Missing key, timeout, errors and unusable output fall back to earliest eligible events. The fallback is labeled. This guards the application against fabricated event IDs; it does not prove that every reason is a perfect interpretation of the user's interests. Attendance history is not yet used.
+## Evidence and limitations
 
-### MCP exposure
+Latest delivered baseline daae24e passed https://github.com/metehanguducu-hue/fip-club-events/actions/runs/46187743691 : 128/128 tests, service 100/100/100, overall 96.53/91.48/97.08, MCP/SPEC/Docker. The new attendance implementation has local 136/136 tests; services 100% lines/branches/functions; overall 96.84% lines, 92.20% branches, 97.32% functions. Its real Codespaces/UI/remote CI checks are pending. Provider/mail tests use fakes, and DB tests use temporary data.
 
-The project exposes list_club_events, register_event and recommend_events using shared services. The two original lecture tools remain for laboratory compatibility. No project tool writes SQL directly. The current server is a stdio JSON-RPC process. Protocol conformance alone does not prove authorization: the old 12 checks passed even when userId was trusted, which is why real authorization subprocess tests were added.
+Actual user screenshots prove the delivered Google/university/event/history/search/club/feed flows. They do not prove every denial case, mobile rendering, storage survival after container replacement, public hosting or my knowledge. The current preview is not a verified final public deployment. MemoryStore sessions are lost at restart; SQLite is a single-instance design. No real usage metrics or peer review are invented.
 
-## How I know it works
-
-The user ran 76 tests with zero failures and both coverage gates in Codespaces. Service lines, branches and functions are 100%; overall src results are 87.37%, 85.06% and 93.66%, respectively. Actual front-end JavaScript is covered through a minimal DOM harness; browser layout and keyboard behavior require separate checks. Provider tests use fakes/mocked fetch rather than real network requests.
-
-The user's screenshots verify Google sign-in, a real AI matching card, registration/cancellation UI, token issue/expiry and revocation. They also verify Docker build, container startup and /health returning status ok. These observations do not prove an externally hosted deployment, remote CI success, every current mobile layout, or volume persistence across replacement.
-
-The subsequent start-time fix adds service boundary/timezone tests, actual HTTP/MCP rejection checks and dashboard-state coverage. Local results are now 80 tests passing; services 100% lines/branches/functions; overall 87.51/85.90/93.66. The browser closes past/invalid cards on render and the server enforces the rule again on submission. Existing registrations and 24-hour cancellation semantics are preserved.
-
-Remote CI for 244da62 was checked directly: all four jobs passed. The start-time fix is newer and has not been pushed or verified remotely by this update.
-
-## What is wrong with it
-
-See READINESS.md. University-email verification has passed real inbox/re-login checks and remote CI. Local past-registration personalization is implemented in the subsequent history update; the user verified its empty-history UI and acc5a1d passed remote CI. Actual attendance is not recorded. New registration is now refused at and after the start time, or when the stored date is invalid; old attendance remains visible. There is no confirmed final public deployment URL, remote CI for f310e54 passed all four jobs; the university patch also passed remote CI as 97f2211; the history patch passed remote CI as acc5a1d, and the latest full keyboard/mobile check remains open. Search/filtering and read-only organizer registration lists are implemented in the subsequent discovery slice; the user verified search/empty-roster UI and 1add015 passed remote CI. The subsequent club slice adds membership/in-app event announcements; its delivery checks are open. Confirmed check-in attendance, membership-based recommendation ranking and external notification delivery remain future work.
-
-## The thing in this repository I did not write and cannot explain
-
-I used assistant help to implement and review parts of this project. This review has not assessed my personal understanding. Before the defence I need to explain BEGIN IMMEDIATE, the bcrypt-versus-token-hash distinction, Passport sessions, time boundaries and the model response validation without reading this paragraph. Any point I cannot explain should be practised or stated honestly; an automatically generated claim of mastery would be misleading.
-
-### University identity and personal Gmail
-
-The login account identifies the person; a separate university-mailbox challenge establishes student eligibility. A verified Gmail address is not evidence of university membership. The eight-digit code is random, account-bound, expires in ten minutes, locks after five wrong guesses, and is stored only as an HMAC hash. A newer request invalidates the old code. Delivery must complete before a code can be used. Rate limits live in SQLite, not only in a browser/session. The unique university-address constraint prevents two accounts from claiming the same address. Eligibility is queried in shared services, so a forged body flag or direct MCP call cannot bypass it. Existing cancellations remain available rather than trapping legacy registrations while the owner verifies.
-
-I should demonstrate an actual received verification email, an unverified account receiving 403 on a new registration, and the same account succeeding after code confirmation. Offline test success does not establish real SMTP delivery.
-
-### Personalization without sending registration history to the model
-
-With the opt-in off, the old interest-only behavior is preserved and history is never read. With it on, the HTTP session or validated MCP token supplies the account ID; JSON IDs/history arrays cannot choose another person's records. Preparation checks identity, then Gemini receives the same public candidates/interests as before. After the response/fallback, SQL loads at most 20 past, active-event registrations for that caller and local code matches meaningful title/description words. Explicit interests retain priority. Final results come from the original 30 eligible candidates and fresh DB details, with at most three choices and clear local/AI labels.
-
-This is an interpretable lexical baseline. It can miss synonyms and does not prove attendance. No registration record or learned-history topic is included in provider input; an automated test asserts exact equality of provider payloads with the opt-in on/off. Empty/unavailable history preserves ordinary results and honest status text. Model timeouts still abort and expose the fallback banner. I should demonstrate the no-history state on a new Google account and a seeded-history case in offline tests, without modifying a real user's history to fake attendance.
-
-A startup regression test also recreates an occupied port: before the fix Express's callback incorrectly logged success and exited with code 0. The error branch now reports EADDRINUSE and exits with code 1. No user secret is printed.
-
-### Discovery and who may see registrations
-
-HTTP extracts q/status/view and sends them to getEventsForUser and filterEvents. Search is literal and Unicode-normalized across public title/description/location; it does not construct SQL or call the model. Status predicates use the server clock and capacity. Personal views use Passport's actor and persisted registrations/ownership. The existing MCP list still calls the same event service with its original upcoming default and tool schema.
-
-The attendee route passes only the session actor, event ID and validated page offset. getEventAttendees reuses ownedEvent before any roster query. The repository joins registrations to users with fixed LIMIT/OFFSET parameters; the service projects minimal names/times and suppresses email-like legacy display names. A user-ID query/header cannot impersonate the owner. Past/cancelled rows are readable without changing them. Counts are registrations, not proof of physical attendance. There is no new global organizer role or account merge. Pagination is offset-based; concurrent changes can shift a later page, so Refresh retrieves current state. Tests cover access denial, minimal fields, 53-row pagination, cancellation freshness and private-row clearing during UI races.
-
-### Clubs, membership and in-app event broadcast
-
-A verified account may create a club, becoming both owner and first member in one transaction. A club’s unique normalized key prevents duplicate names. Other verified accounts join through a unique club/user key. Membership is separate from event registrations: leaving removes only that caller’s membership, and the organizer cannot leave. UI confirmation explains the effect. Public club discovery returns counts and caller-only flags, never the member directory.
-
-An event’s club affiliation is optional and restricted to clubs the event organizer owns. Existing events remain null after migration 005; omitting clubId preserves affiliation on edit. The server rechecks both club owner and event owner/club/date/cancellation before publishing a message. Current members alone can read the retained club feed, 20 rows at a time. It contains current public event details, message and publication time, not author/member identities. New members see earlier posts; leaving revokes feed access. Publication means “available in the in-app feed”, not sent email or confirmed receipt. Physical attendance still is not established by a registration. No new club/member/message data is sent to Gemini.
-
-Migration tests recreate the pre-club 001-004 schema, seed a fake legacy user/proof/event/registration, apply startup twice and compare every pre-existing row. The real user’s private data is not imported into tests. Service/API/actual-dashboard tests cover identity forgery, owner/member permissions, rollback, boundaries, pagination and clearing late private responses. Actual mobile/keyboard/contrast rendering still needs the user-side pass.
+Before the defence I must explain BEGIN IMMEDIATE, authentication versus authorization, bcrypt versus token/code hashes, exact time boundaries, manual check-in semantics, safe provider output and fallback in my own words. Anything I cannot explain needs practice.

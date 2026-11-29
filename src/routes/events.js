@@ -1,3 +1,4 @@
+import { getEventAttendance, setEventAttendance } from '../services/attendanceService.js';
 import express from 'express';
 import { registerUserForEvent, cancelEventRegistration, getEventsForUser, getEventById, createEvent, updateEvent, cancelEvent, getEventAttendees } from '../services/eventService.js';
 import { getRecommendations } from '../services/recommendation.js';
@@ -50,6 +51,26 @@ router.post('/events/:id/cancel', authenticateUser, (req, res) => {
   } catch (error) {
     const status = error.status || 500;
     res.status(status).json({ error: status === 500 ? 'Could not cancel event' : error.message });
+  }
+});
+
+// Actor and timestamp come only from the trusted session and server clock.
+router.get('/events/:id/attendance', authenticateUser, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    res.json(getEventAttendance(req.user.id, Number(req.params.id), req.query.offset));
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not load attendance' : error.message });
+  }
+});
+router.put('/events/:id/attendance/:registrationId', authenticateUser, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    res.json(setEventAttendance(req.user.id, Number(req.params.id), Number(req.params.registrationId), req.body));
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({ error: status === 500 ? 'Could not save attendance' : error.message });
   }
 });
 
