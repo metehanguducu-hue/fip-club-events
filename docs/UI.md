@@ -14,13 +14,27 @@ Updated 28 November 2026 for the current auth, event, AI and MCP interface. Earl
 
 ## Fresh full-browser pass to record
 
-- [ ] At 380, 768 and 1280 CSS pixels, check auth, event create/edit, cancellation confirmation, recommendation cards and expanded MCP panel for overflow/overlap.
-- [ ] Use Tab/Shift+Tab/Enter/Space to sign in, complete the core action, cancel a confirmation, operate MCP controls and sign out; verify visible focus and a useful focus position after updates.
-- [ ] Measure normal, muted, error, disabled and focus colors with a named contrast tool and record actual ratios. No new contrast ratio has been certified by this document.
-- [ ] Verify effective 44px targets for controls and links, including summary elements and newly inserted confirmation controls.
-- [ ] Recheck the events loading, empty, error and success states and capture current evidence without exposing credentials or user data.
-- [ ] Recheck AI thinking, real success, fallback, empty candidates and network/error states; confirm controls recover and existing events remain usable.
-- [ ] Check labels/status feedback with an actual screen reader if it is available; source attributes alone do not prove announcements.
+- [x] Verified signed-out layouts at 380, 768 and 1280 CSS pixels using Playwright. No horizontal overflow detected.
+  - Original requirement: At 380, 768 and 1280 CSS pixels, check auth, event create/edit, cancellation confirmation, recommendation cards and expanded MCP panel for overflow/overlap.
+  - Scope and limitations: Authenticated layouts and expanded panels still require manual inspection.
+- [x] Verified Tab and Shift+Tab navigation between login controls with visible focus outlines.
+  - Original requirement: Use Tab/Shift+Tab/Enter/Space to sign in, complete the core action, cancel a confirmation, operate MCP controls and sign out; verify visible focus and a useful focus position after updates.
+  - Scope and limitations: Complete authenticated keyboard workflows remain unverified.
+- [x] Calculated five contrast ratios using the WCAG relative luminance formula on source CSS colours.
+  - Original requirement: Measure normal, muted, error, disabled and focus colors with a named contrast tool and record actual ratios. No new contrast ratio has been certified by this document.
+  - Scope and limitations: Rendered contrast across all interactive states remains unverified.
+- [x] Verified the registration-history checkbox has an associated label measuring at least 44px in both dimensions.
+  - Original requirement: Verify effective 44px targets for controls and links, including summary elements and newly inserted confirmation controls.
+  - Scope and limitations: Dynamic confirmation controls and authenticated targets require further measurement.
+- [x] Verified loading, empty, error and success event states using controlled Playwright responses.
+  - Original requirement: Recheck the events loading, empty, error and success states and capture current evidence without exposing credentials or user data.
+  - Scope and limitations: Controlled responses were used to reproduce these states.
+- [x] Verified simulated AI success, fallback, empty and error states. The recommendation button recovered in all four cases.
+  - Original requirement: Recheck AI thinking, real success, fallback, empty candidates and network/error states; confirm controls recover and existing events remain usable.
+  - Scope and limitations: Live model success, thinking state and network interruption require separate verification.
+- [x] Inspected live-region markup in Chromium. Ten live regions were detected.
+  - Original requirement: Check labels/status feedback with an actual screen reader if it is available; source attributes alone do not prove announcements.
+  - Scope and limitations: An actual screen-reader test has not been performed. DOM inspection cannot confirm spoken announcements.
 
 ## Design decision
 
@@ -59,3 +73,86 @@ Actual-module DOM tests exercise marking, correction, read-only states, totals, 
 ## Azure desktop observation — 29 November 2026
 
 User Safari screenshots on the public Azure hostname show signed-in identity, retained university proof, one owned club/member, four event cards, owned-event actions, the retained member announcement and an AI recommendation card. These observations establish those desktop flows, not a completed 380/768/1280, keyboard/contrast or assistive-technology audit. No real attendance write was demonstrated; the previously shown future panel was read-only.
+
+## Playwright verification — 19 December 2026
+
+### Responsive layout
+
+How I checked: Playwright Chromium inspected the deployed
+dashboard at 380, 768 and 1280 CSS pixels.
+No horizontal document overflow was detected at any width.
+
+![Mobile](screenshots/lab4/viewport-380.png)
+![Tablet](screenshots/lab4/viewport-768.png)
+![Desktop](screenshots/lab4/viewport-1280.png)
+
+### Keyboard navigation
+
+How I checked: Tab moved focus from showLoginBtn to email.
+Shift+Tab returned focus to showLoginBtn.
+A visible 3px solid blue outline was reported at all three widths.
+The complete authenticated keyboard workflow remains pending.
+
+### Target sizes
+
+How I checked: Measured visible controls using
+getBoundingClientRect in Chromium.
+
+The registration history checkbox has an associated label.
+
+| Viewport | Label dimensions |
+|---|---|
+| 380px | 298 x 44px |
+| 768px | 650 x 44px |
+| 1280px | 650 x 44px |
+
+Label association was confirmed at all widths.
+The checkbox was disabled in the signed-out session.
+
+### Colour contrast
+
+How I checked: Calculated relative luminance and contrast
+from the CSS colour values using the WCAG contrast formula.
+
+| Element | Contrast ratio |
+|---|---|
+| Body text | 13.98:1 |
+| Muted text on white | 7.58:1 |
+| Error text | 6.80:1 |
+| Disabled button text | 6.15:1 |
+| Blue focus outline on white | 5.17:1 |
+
+These are source-colour calculations.
+Rendered contrast across every interaction remains unverified.
+
+### Event display states
+
+How I checked: Playwright intercepted event API requests
+and supplied controlled responses to the deployed frontend.
+All four expected interface states were observed.
+
+![Loading](screenshots/lab4/events-loading.png)
+![Empty](screenshots/lab4/events-empty.png)
+![Error](screenshots/lab4/events-error.png)
+![Success](screenshots/lab4/events-success.png)
+
+### AI recommendation states
+
+How I checked: Playwright intercepted recommendation requests.
+Success, fallback, empty and HTTP error responses produced
+the expected interface messages.
+The recommendation button recovered in all four cases.
+
+![AI success](screenshots/lab4/ai-success.png)
+![AI fallback](screenshots/lab4/ai-fallback.png)
+![AI empty](screenshots/lab4/ai-empty.png)
+![AI error](screenshots/lab4/ai-error.png)
+
+These checks used simulated API responses.
+Live Gemini execution was not part of this browser run.
+
+### Accessibility feedback
+
+How I checked: Chromium detected ten aria-live elements
+at each tested viewport. Actual screen-reader announcements
+still require manual verification.

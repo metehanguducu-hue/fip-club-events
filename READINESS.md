@@ -46,3 +46,150 @@ The assistant's web-fetch tool could not open the hostname; public browser evide
 1. Apply the guarded documentation update in the separate FIP Codespace and commit only its listed files. The running application image need not be replaced for text/metadata changes.
 2. Complete remaining required runtime/UI/cost checks and compare the exact original hand-in instructions.
 3. Rehearse DEFENSE.md and the Turkish/English quick guide in the student's own words.
+
+# Exercise 4 readiness update — 19 December 2026
+
+## Live URL and verification
+
+https://fip-club-events-273223008.austriaeast.cloudapp.azure.com
+
+The application is deployed on Microsoft Azure using HTTPS.
+
+How I checked: The Exercise 4 checker received HTTP 200
+from /health and confirmed that the homepage has a title.
+
+## Environment variables
+
+| Variable | Purpose |
+|---|---|
+| PORT | Application listening port |
+| DB_PATH | SQLite database location |
+| SESSION_SECRET | Session signing secret |
+| PUBLIC_BASE_URL | Public application URL |
+| GOOGLE_CLIENT_ID | Google OAuth client identifier |
+| GOOGLE_CLIENT_SECRET | Google OAuth client secret |
+| GEMINI_API_KEY | AI recommendation provider |
+| SMTP_USER | Verification email sender |
+| SMTP_APP_PASSWORD | SMTP authentication |
+
+How I checked: Compared the configuration with .env.example.
+Actual credentials are excluded from version control.
+
+## What happens when services fail
+
+- AI timeout triggers local event recommendations.
+- Missing AI credentials activate the fallback.
+- Google authentication failures display an error.
+- Email and password authentication remains available.
+- Failed event requests are handled by the frontend.
+
+How I checked: Reviewed recommendation.js, app.js
+and the automated service and route tests.
+
+## Four states of the events screen
+
+| State | Expected behaviour |
+|---|---|
+| Loading | Display progress while retrieving events |
+| Empty | Inform the user that no events match |
+| Error | Report the unsuccessful request |
+| Success | Render matching event information |
+
+How I checked: Inspected loadEvents in src/public/app.js.
+Fresh browser evidence is recorded separately when available.
+
+## Request waterfall
+
+The initial application startup executes these operations
+sequentially in src/public/app.js.
+
+1. checkAuth() retrieves the authentication state.
+2. loadClubs() retrieves club information.
+3. loadEvents() retrieves event information.
+
+This creates sequential network dependencies.
+Independent requests could be evaluated for parallel execution.
+
+How I checked: Inspected the application startup sequence.
+Production network timings have not been measured in this pass.
+
+## Security basics
+
+- Authentication uses server-side session handling.
+- University verification controls restricted operations.
+- MCP requests authenticate the supplied token.
+- Project tools reject attempts to impersonate another user.
+- Sensitive configuration is excluded from Git.
+
+How I checked: Reviewed authentication and project tool
+services, automated tests and the clean repository checkout.
+
+## Known gaps ranked by risk
+
+| Risk | Remaining work |
+|---|---|
+| High | Recheck Google OAuth in the deployed environment |
+| Medium | Complete current browser accessibility verification |
+| Medium | Measure production request timings |
+| Low | Refresh historical interface screenshots |
+
+How I checked: Compared existing verification records,
+the UI checklist and outstanding manual checks.
+
+## Model feature in production
+
+The recommendation service uses gemini-3.5-flash-lite.
+
+The application sends user interests, the current date
+and up to 30 candidate events to the provider.
+
+Event data includes identifiers, titles, dates, locations
+and descriptions limited to 600 characters.
+
+Account credentials, session secrets and attendance
+identities are excluded from the constructed model payload.
+Free-text fields may still contain personal information.
+
+The timeout is limited to 3000 milliseconds.
+If the provider is down or unavailable, the service returns
+local upcoming-event recommendations with fallback enabled.
+
+Standard paid API pricing checked on 19 December 2026:
+
+- Input: $0.30 per million tokens.
+- Output: $2.50 per million tokens, including thinking tokens.
+- Example input: 1,000 tokens.
+- Example output: 200 tokens.
+- Estimated cost: $0.0008 per request.
+
+This is an illustrative estimate. Actual token usage varies.
+
+Source: https://ai.google.dev/gemini-api/docs/pricing
+
+How I checked: Inspected src/services/recommendation.js,
+the automated recommendation tests and provider pricing.
+No new paid model request was made during this review.
+
+## MCP server in production
+
+The project MCP server starts with npm run mcp.
+
+Project tools include:
+
+- list_club_events
+- register_event
+- recommend_events
+
+Project tool requests require a valid user token.
+The authenticated identity determines whose permissions apply.
+A conflicting userId is rejected with HTTP status 403
+by the service.
+
+The tools delegate business operations to shared services.
+
+How I checked: Reviewed mcp-server/server.cjs and
+src/services/projectToolService.js.
+The clean checkout passed all 18 Exercise 3 checks.
+GitHub Actions also passed the MCP job.
+A separate live production MCP session was not verified
+during this review.
