@@ -12,7 +12,7 @@ export function filterEvents(events, filters, userId, now) {
   if (view !== 'all' && userId == null) {
     throw Object.assign(new Error('Sign in to use personal event filters'), { status: 401 });
   }
-  const query = q.trim().normalize('NFKC').toLowerCase();
+  const query = q.trim().normalize('NFKC').toLowerCase().replaceAll('ς', 'σ');
   return events.filter(event => {
     const startsAt = Date.parse(event.date);
     const active = !event.cancelled_at;
@@ -25,7 +25,7 @@ export function filterEvents(events, filters, userId, now) {
     if (status === 'cancelled' && active) return false;
     if (view === 'registered' && !event.is_registered) return false;
     if (view === 'organized' && event.organizer_id !== userId) return false;
-    const text = [event.title, event.description, event.location].join(' ').normalize('NFKC').toLowerCase();
+    const text = [event.title, event.description, event.location].join(' ').normalize('NFKC').toLowerCase().replaceAll('ς', 'σ');
     return text.includes(query);
   });
 }
