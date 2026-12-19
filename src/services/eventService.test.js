@@ -268,3 +268,30 @@ test('[AC-36] Registration uses absolute timezone timestamps and preserves exist
   assert.deepStrictEqual(db.prepare('SELECT * FROM registrations WHERE event_id=?').all(id), existing);
   assert.strictEqual(getEventsForUser(userId, now).find(row => row.id === id).is_registered, true);
 }));
+
+test('[AC-40] R22 - Greek sigma variants should match in event search', async () => {
+  const { filterEvents } = await import('./eventDiscoveryService.js');
+
+  const events = [{
+    id: 1,
+    title: 'ΚΟΣΜΟΣ',
+    description: '',
+    location: 'Sofia',
+    date: '2030-01-01T12:00:00Z',
+    capacity: 10,
+    registration_count: 0
+  }];
+
+  const result = filterEvents(
+    events,
+    { q: 'κοσμοσ' },
+    null,
+    Date.now()
+  );
+
+  assert.strictEqual(
+    result.length,
+    1,
+    'Greek sigma variants should match during case-insensitive search'
+  );
+});
